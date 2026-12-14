@@ -1,0 +1,34 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: health
+    attributes:
+      label: Health checks
+      description: Paste the output of `wp bwpn status`, or describe the Dashboard health checks.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: Plugin 2.0.0, WordPress 7.2, PHP 8.3
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: Chrome 140 on Android 15
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Set Settings > Log to "Database" and level "debug", reproduce, then copy from Push Notifications > Logs. Remove anything private.
+      render: text

@@ -3,7 +3,7 @@
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] - 2.0.0
+## [2.0.0] - unreleased
 
 First release of the fork of Perfecty Push Notifications 1.6.5.
 
@@ -24,6 +24,10 @@ First release of the fork of Perfecty Push Notifications 1.6.5.
 
 ### Added
 
+- New browser SDK and service worker: DOM-safe UI, prompt after visits /
+  delay / scroll, iPhone and iPad Add to Home Screen hint, bell opt-out,
+  adoption of existing Perfecty subscriptions, `pushsubscriptionchange`
+  handling; 12 KB total, no runtime dependencies.
 - Per-subscriber content encoding (`aes128gcm` default).
 - Service worker and web app manifest served from the site root with
   no-store headers.
@@ -37,6 +41,9 @@ First release of the fork of Perfecty Push Notifications 1.6.5.
   cancel/resume jobs, Tools page, test send.
 - WP-CLI `wp bwpn status|send|process|export|import|migrate-perfecty|keys`.
 - Cloudflare-aware client IP; VAPID keys can be pinned in `wp-config.php`.
+- Suggested privacy policy text.
+- Test suites (PHPUnit, jest, browser end-to-end), PHPCS, PHPStan and
+  GitHub Actions for tests and releases.
 - Filters and actions, see docs/developer.md.
 
 ### Changed

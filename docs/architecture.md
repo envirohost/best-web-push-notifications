@@ -57,7 +57,10 @@ Browser service worker shows the notification
 | `admin/js/bwpn-admin.js` | Media picker, confirmations (no jQuery) |
 | `integration/class-bwpn-integration.php` | Public PHP API |
 | `uninstall.php` | Removes data only when opted in |
-| `sdk/` | Browser SDK and service worker sources (MIT, subtree of the Perfecty SDK) |
+| `sdk/src/` | Browser SDK and service worker sources (MIT); see `sdk/README.md` |
+| `public/js/bwpn-sdk.min.js`, `bwpn-sw.min.js` | Built SDK and service worker (committed) |
+| `bin/build-zip.sh` | Release zip builder |
+| `tests/` | PHPUnit suites, `tests/e2e/subscribe.mjs` browser test |
 | `vendor-prefixed/` | Strauss output, namespaces under `BWPN\Vendor\` (generated, not committed) |
 
 ## Database

@@ -1,0 +1,59 @@
+name: Release
+
+# Push a tag like v2.0.0 to build the zips, attach them to a GitHub Release
+# and, once the plugin is approved on WordPress.org, deploy to its SVN.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check the tag matches the plugin version
+        run: |
+          version=$(sed -n 's/^ \* Version: *//p' best-web-push-notifications.php | tr -d '[:space:]')
+          stable=$(sed -n 's/^Stable tag: *//p' readme.txt | tr -d '[:space:]')
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME does not match Version $version"; exit 1; }
+          [ "$version" = "$stable" ] || { echo "readme.txt Stable tag $stable does not match $version"; exit 1; }
+      - name: Build zips
+        run: |
+          bin/build-zip.sh
+          SKIP_INSTALL=1 bin/build-zip.sh --wporg
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          notes=$(awk "/^## \\[?$version/{f=1;next} /^## /{f=0} f" CHANGELOG.md)
+          gh release create "$GITHUB_REF_NAME" "dist/best-web-push-notifications-$version.zip" \
+            --title "$GITHUB_REF_NAME" --notes "${notes:-See CHANGELOG.md}"
+      - name: Deploy to WordPress.org
+        if: ${{ vars.WPORG_DEPLOY == 'true' }}
+        env:
+          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          sudo apt-get install -y -qq subversion >/dev/null
+          svn checkout --depth immediates https://plugins.svn.wordpress.org/best-web-push-notifications svn
+          (cd svn && svn update --set-depth infinity trunk && svn update --set-depth immediates tags)
+          rm -rf svn/trunk/* && unzip -q "dist/best-web-push-notifications-$version-wporg.zip" -d /tmp/wporg
+          cp -R /tmp/wporg/best-web-push-notifications/. svn/trunk/
+          if [ -d .wordpress-org ]; then mkdir -p svn/assets && cp -R .wordpress-org/. svn/assets/; fi
+          cd svn
+          svn add --force trunk assets >/dev/null 2>&1 || true
+          svn status | awk '/^!/ {print $2}' | xargs -r svn delete
+          svn copy trunk "tags/$version"
+          svn commit -m "Release $version" --non-interactive --username "$SVN_USERNAME" --password "$SVN_PASSWORD"

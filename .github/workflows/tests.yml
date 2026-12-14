@@ -1,82 +1,82 @@
-on:
-  push:
-    branches:
-      - master
-  pull_request:
-
 name: Tests
 
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
 jobs:
-  test:
-    runs-on: ubuntu-22.04
+  php:
+    name: PHP ${{ matrix.php }} / WordPress ${{ matrix.wp }}
+    runs-on: ubuntu-24.04
     strategy:
+      fail-fast: false
       matrix:
-        # See: https://make.wordpress.org/core/handbook/references/php-compatibility-and-wordpress-versions/
-        wordpress-version: ['6.1', '6.2', '6.3', '6.4', '6.5', '6.6', '6.7', '6.8']
-        php-versions: ['7.3', '7.4', '8.0', '8.1', '8.2']
-        include:
-          # WordPress 6.0:
-          - wordpress-version: '6.0'
-            php-versions: '7.3'
-          - wordpress-version: '6.0'
-            php-versions: '7.4'
-          - wordpress-version: '6.0'
-            php-versions: '8.0'
-          - wordpress-version: '6.0'
-            php-versions: '8.1'
-          # php 8.3:
-          - php-versions: '8.3'
-            wordpress-version: '6.8'
-          - php-versions: '8.3'
-            wordpress-version: '6.7'
-          - php-versions: '8.3'
-            wordpress-version: '6.6'
-          - php-versions: '8.3'
-            wordpress-version: '6.5'
-
-    name: PHP:${{ matrix.php-versions }} / WP:${{ matrix.wordpress-version }}
+        php: ['8.2', '8.3', '8.4']
+        wp: ['6.6', 'latest']
     services:
-      mariadb:
-        image: mariadb:10.11
+      mysql:
+        image: mysql:8.0
         env:
-          MARIADB_ROOT_PASSWORD: password
-          MARIADB_DATABASE: wordpress
-        ports:
-          - 3306
-        options: --health-cmd="mariadb-admin ping" --health-interval=10s --health-timeout=5s --health-retries=3
-
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: wordpress_test
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=5
     steps:
-    - name: Checkout
-      uses: actions/checkout@v2
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mysqli, openssl, mbstring
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      - name: Download WordPress
+        run: |
+          mkdir -p /tmp/wordpress
+          if [ "${{ matrix.wp }}" = "latest" ]; then url=https://wordpress.org/latest.tar.gz; else url=https://wordpress.org/wordpress-${{ matrix.wp }}.tar.gz; fi
+          curl -sSL "$url" | tar -xz -C /tmp/wordpress --strip-components=1
+      - name: PHPUnit
+        env:
+          WP_CORE_DIR: /tmp/wordpress
+          WP_TESTS_DB_HOST: 127.0.0.1
+          WP_TESTS_DB_PASSWORD: root
+        run: vendor/bin/phpunit
 
-    - name: Setup PHP
-      uses: shivammathur/setup-php@v2
-      with:
-        php-version: ${{ matrix.php-versions }}
-        tools: php-cs-fixer, composer
-        extensions: gmp
-      env:
-        fail-fast: true
+  static:
+    name: PHPCS and PHPStan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      - run: vendor/bin/phpcs --standard=phpcs.xml.dist
+      - run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress
+      - run: composer audit
 
-    - name: Setup Wordpress over phpunit
-      run: bash bin/install-wp-tests.sh wordpress root password 127.0.0.1:${{ job.services.mariadb.ports[3306] }} ${{ matrix.wordpress-version }} true
-
-    - name: Get composer cache directory
-      id: composer-cache
-      run: echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
-
-    - name: Setup problem matchers for PHPUnit
-      run: echo "::add-matcher::${{ runner.tool_cache }}/phpunit.json"
-
-    - name: Cache composer dependencies
-      uses: actions/cache@v3
-      with:
-        path: ${{ steps.composer-cache.outputs.dir }}
-        key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
-        restore-keys: ${{ runner.os }}-composer-
-
-    - name: Install Composer dependencies
-      run: composer install --no-progress --prefer-dist --optimize-autoloader
-
-    - name: Run the tests
-      run: vendor/bin/phpunit --debug
+  sdk:
+    name: SDK (jest, eslint, build)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: sdk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: sdk/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test -- --coverage
+      - run: npm audit --omit=dev
+      - name: Built files are up to date
+        run: |
+          npm run build
+          git diff --exit-code -- ../public/js || (echo "Run 'npm run build' in sdk/ and commit public/js." && exit 1)

@@ -11,24 +11,14 @@ cd best-web-push-notifications
 composer install          # also runs Strauss -> vendor-prefixed/
 ```
 
-From a bundle file instead of a remote:
-
-```
-git clone best-web-push-notifications.bundle best-web-push-notifications
-cd best-web-push-notifications
-git checkout wip/core-rewrite
-git remote add upstream https://github.com/perfectyorg/perfecty-push-wp.git
-composer install
-```
-
 ## Branches and tags
 
 | Ref | Content |
 |-----|---------|
+| `main` | Development branch |
 | `fork-point` | Upstream Perfecty Push v1.6.5 (`c28bf94`) |
-| `main` | Rename and trim commits |
-| `wip/core-rewrite` | Current work (core rewrite) |
-| `upstream` remote | `perfectyorg/perfecty-push-wp` |
+| `v1.x` tags | Upstream Perfecty Push releases |
+| `upstream` remote | `perfectyorg/perfecty-push-wp` (add it yourself to compare) |
 
 The SDK in `sdk/` is a git subtree of the Perfecty JS SDK with its history.
 
@@ -40,13 +30,52 @@ namespace (`composer prefix-namespaces`, run automatically after install).
 The plugin only loads `vendor-prefixed/autoload.php`, lazily, when it sends
 or generates keys. `vendor/` holds dev tools only and is not shipped.
 
-## Scripts
+## Checks
 
 | Command | Runs |
 |---------|------|
-| `composer lint` / `lint:fix` | PHPCS / PHPCBF (WPCS) - config still to add |
-| `composer analyse` | PHPStan - config still to add |
-| `composer test` | PHPUnit |
+| `vendor/bin/phpunit` | 33 PHPUnit tests on the WordPress test suite (needs MySQL and a WordPress copy, see below) |
+| `vendor/bin/phpcs` | WordPress Coding Standards + PHP 8.2 compatibility |
+| `vendor/bin/phpstan analyse --memory-limit=1G` | PHPStan level 5 with WordPress and WP-CLI stubs |
+| `cd sdk && npm test` | 44 jest tests for the SDK and service worker |
+| `cd sdk && npm run lint` / `npm run build` | ESLint / build to `public/js/` |
+| `node tests/e2e/subscribe.mjs <site-url>` | Real-browser test (see below) |
+| `bin/build-zip.sh [--wporg]` | Release zip in `dist/` |
+
+GitHub Actions runs all of these on every push and pull request
+(`.github/workflows/tests.yml`): PHP 8.2/8.3/8.4 against WordPress 6.6 and
+the latest version.
+
+### PHPUnit
+
+The bootstrap uses `wp-phpunit/wp-phpunit` and reads its settings from
+environment variables:
+
+```
+WP_CORE_DIR=/path/to/wordpress \
+WP_TESTS_DB_NAME=wordpress_test WP_TESTS_DB_USER=root WP_TESTS_DB_PASSWORD=secret \
+vendor/bin/phpunit
+```
+
+The test database is wiped on every run; never point it at a real site.
+
+### Browser end-to-end test
+
+`tests/e2e/subscribe.mjs` opens the site in full Chromium (Playwright),
+grants notification permission, and checks: SDK config printed, service
+worker registered at the configured scope, a real push subscription created
+with the browser's push service and stored by the plugin, bell rendered, no
+page errors. With `WP_PATH=/path/to/wordpress` it also sends a notification
+with WP-CLI and waits for the browser to show it, testing real delivery
+through the push service.
+
+```
+WP_PATH=/srv/wp node tests/e2e/subscribe.mjs http://localhost:8080
+```
+
+Use `http://localhost` (a secure context) or HTTPS. It needs full Chromium
+(`channel: 'chromium'`) in a persistent profile: Playwright's headless shell
+always denies notifications, and Chrome disables push in incognito.
 
 ## Local WordPress for manual testing
 

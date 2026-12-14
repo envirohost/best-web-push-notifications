@@ -1,75 +1,84 @@
 # Project status
 
-Last updated 2026-11-24. Branch `wip/core-rewrite`.
+Last updated 2026-12-14.
+
+## Summary
+
+Version 2.0.0 is feature-complete and release-ready. The release zip installs
+on a fresh WordPress 7.2 site and delivers a real notification end to end
+(WordPress -> browser push service -> service worker -> notification shown).
+What remains needs the maintainer: pushing to GitHub, tagging, manual checks
+on Safari/iPhone/Firefox/Edge, listing images, and the WordPress.org
+submission.
 
 ## Done
 
 | Area | State |
 |------|-------|
 | Fork, history, licence, rename, trim | Done |
-| Dependencies (web-push 11, Strauss prefixing, `composer audit` clean) | Done |
-| `composer.lock` phpstan entry | Fixed |
-| Settings, activation, upgrader, cron, notices, client IP, rate limiter, validator, DB layer, payload, HTTP adapter | Done |
-| Push server (jobs, watchdog, send pipeline) | Done |
-| Service worker and manifest endpoints | Done (needs SDK build output) |
-| REST subscribe API | Done |
-| Post publisher and block editor panel | Done |
-| Perfecty migrator | Done |
-| Export / import | Done |
-| Admin pages | Done |
+| Dependencies: web-push 11, Strauss prefixing; `composer audit` clean; npm production dependencies: none | Done |
+| Core: settings, activation, cron/watchdog, DB layer (UTC, keyset), payload, HTTP adapter | Done |
+| Push server (jobs, batches, results, locks, retries) | Done |
+| Service worker and manifest endpoints | Done |
+| REST subscribe API (no nonce, rate limits, allowlist, rotation) | Done |
+| Post publisher, block editor panel, classic meta box | Done |
+| Perfecty Push migrator | Done |
+| Export / import (JSON with keys, CSV) | Done |
+| Admin pages, privacy policy text | Done |
 | WP-CLI | Done |
-| Documentation (`docs/`, CHANGELOG, README) | Done for the work so far |
+| Browser SDK and service worker (rewritten) | Done |
+| PHPUnit (33 tests), jest (44 tests), browser E2E | Done |
+| PHPCS (WordPress standards) and PHPStan level 5 | Clean |
+| WordPress.org Plugin Check on 7.2 | No errors |
+| Release zip build, GitHub Actions (tests, release, WordPress.org deploy) | Done |
+| Docs: README, readme.txt, CHANGELOG, CONTRIBUTING, SECURITY, templates, docs/ | Done |
 
-## Verified manually
+## Verification log
 
-Environment: WordPress 7.1, PHP 8.3.6, MariaDB, WP-CLI 2.12.
+Environment: WordPress 7.1 and 7.2, PHP 8.3, MariaDB, Chromium (Playwright).
 
 | Check | Result |
 |-------|--------|
-| Plugin activation, tables, keys, cron | Pass |
-| `wp bwpn status`, `keys show` | Pass |
-| REST subscribe: 10 accepted, then HTTP 429 (limit 10/min) | Pass |
-| Payload with Japanese/Cyrillic and 600 extra chars: valid JSON, 1,115 bytes | Pass |
-| Batched job with fake sender (batch 4): 5 ok, 2 failed, 3 expired removed | Pass |
-| All-403 batch: job failed with explanation, no subscriber removed | Pass |
-| Stale lock (1 hour old): watchdog re-queued, job completed | Pass |
-| Real web-push to local fake push service: aes128gcm and aesgcm encrypted with VAPID; 201 ok, 410 removed, 403 kept | Pass |
-| Service worker URL: 200, JS type, no-store, Service-Worker-Allowed | Pass |
-| Manifest URL and `<link rel="manifest">` | Pass |
-| Front-end `window.BWPNOptions` printed, SDK enqueued | Pass |
-| All seven admin pages render without PHP errors | Pass |
-| Settings sanitizer clamps values, rejects bad subject and select values | Pass |
-| Internal settings updates keep other values (bug found and fixed) | Pass |
-| Publish post with flag, then update: one job | Pass |
-| Perfecty import: 1,203 rows, 1 invalid host skipped; keys adopted only with overwrite when different; scope kept | Pass |
+| PHPUnit: push server, subscriptions/REST, features (33 tests, 121 assertions) | Pass |
+| SDK unit tests (44) and ESLint | Pass |
+| PHPCS, PHPStan level 5 | Clean |
+| Plugin Check (WordPress.org) on the WordPress.org zip, WordPress 7.2 | No errors |
+| Zip installed on a fresh WordPress 7.2 site: activation, keys, health checks | Pass |
+| Browser: config printed without nonce, worker registered at scope, real push subscription created and stored (`aes128gcm`) | Pass |
+| Real delivery: `wp bwpn send --now` -> Google push service -> notification shown in Chromium | Pass |
+| Earlier manual checks (session 2): rate limit, 410 removal, 403 keeps subscribers, stale locks, Perfecty import of 1,203 rows, admin pages | Pass |
 
-Not yet verified: real browsers (Chrome, Firefox, Edge, Safari macOS/iOS),
-classic editor in a browser, block editor panel in a browser, CSV/JSON
-import through the admin upload form.
+Bugs found and fixed by these tests: SDK waited on the push service before
+drawing the bell; Chromium's `jmt17.google.com` push host was rejected; the
+send flag stayed ticked on republished posts; the Perfecty table check
+failed where `SHOW TABLES` is restricted; settings saves from the importers
+could reset other settings.
 
-## Remaining work (in order)
+## Not yet verified (needs real devices)
 
-1. **SDK** (`sdk/`): rename build entries to `bwpn-sdk` / `bwpn-sw` and copy
-   the output to `public/js/`; use the new REST contract (no nonce,
-   `content_encoding` from `PushManager.supportedContentEncodings`,
-   `old_endpoint`); register `serviceWorkerUrl` at `serviceWorkerScope`;
-   prompt delay / visits / scroll; iOS home-screen hint; adopt legacy
-   Perfecty registrations (`adoptLegacy`); `pushsubscriptionchange` in the
-   worker; `npm audit`.
-2. **Tests and static analysis**: rewrite the upstream PHPUnit tests in
-   `tests/` for the new API (subscriptions, send pipeline with fake sender,
-   migrator, transfer); add `phpcs.xml.dist` (WPCS 3.4) and `phpstan.neon.dist`.
-3. **Docs and repo files**: README.txt (wp.org format), CONTRIBUTING,
-   SECURITY, issue/PR templates, GitHub Actions (update `tests.yml`).
-4. **Release**: build the
-   v2.0.0 zip (with `vendor-prefixed/` and built SDK, without `vendor/`,
-   `sdk/node_modules`, tests), create the public repo under Michael's personal
-   GitHub account, push, tag, release; manual browser checklist.
+- Safari on macOS, iPhone/iPad home-screen app (Apple push service)
+- Firefox (Mozilla push service) and Edge on Windows (WNS)
+- Migration from a live Perfecty Push site with real subscribers
+- Classic editor meta box and block editor panel clicked through in a browser
 
-## Known gaps and decisions
+Checklist: subscribe from each browser, run Tools > Send me a test, click
+the notification (opens the post), unsubscribe with the bell, and confirm
+the subscriber disappears from Subscribers.
 
-- Old upstream tests in `tests/` target the removed API and will fail.
-- `.github/workflows/tests.yml` is upstream's and not updated.
-- README.txt is still upstream's text.
+## Remaining work
+
+1. Push to GitHub and make `main` the default branch (maintainer).
+2. Tag `v2.0.0` to create the GitHub Release with the zip (maintainer).
+3. Manual browser checklist above.
+4. Listing images in `.wordpress-org/` and screenshots (see docs/release.md).
+5. WordPress.org: account with 2FA, submit the `--wporg` zip, then add the
+   SVN secrets for automatic deploys (see docs/release.md).
+
+## Known limitations and decisions
+
+- Dev-only npm advisories (jest/eslint transitive: brace-expansion,
+  minimatch, glob) have no upstream fix yet; they do not ship.
 - Notification history and logs are not imported from Perfecty (by design).
 - Segmentation/targeting is out of scope for 2.0.0.
+- `Contributors: envirohost` in readme.txt assumes that WordPress.org
+  username; change it if different.

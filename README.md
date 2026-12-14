@@ -7,8 +7,12 @@ A maintained fork of [Perfecty Push Notifications](https://github.com/perfectyor
 1.6.5 by Rowinson Gallego, rebuilt to fix the reasons notifications were
 scheduled but never delivered.
 
-> **Status:** 2.0.0 in development. The server side works; the browser SDK
-> is being updated. Not ready for production yet. See [docs/status.md](docs/status.md).
+## Download
+
+Get `best-web-push-notifications-<version>.zip` from the
+[latest release](https://github.com/envirohost/best-web-push-notifications/releases/latest),
+then in WordPress go to **Plugins > Add New > Upload Plugin**. A
+WordPress.org listing is planned.
 
 ## Features
 
@@ -26,7 +30,7 @@ scheduled but never delivered.
 
 ## Requirements
 
-- WordPress 6.6 or newer (tested on 7.1)
+- WordPress 6.6 or newer (tested up to 7.2)
 - PHP 8.2 or newer with `openssl` and `mbstring`
 - HTTPS
 - A working WP-CLI or system cron on cached sites ([docs/cloudflare.md](docs/cloudflare.md))
@@ -41,8 +45,13 @@ scheduled but never delivered.
 | [docs/architecture.md](docs/architecture.md) | How it works inside |
 | [docs/upstream-triage.md](docs/upstream-triage.md) | The upstream bugs and their fixes |
 | [docs/development.md](docs/development.md) | Building and testing |
+| [docs/release.md](docs/release.md) | Releasing and WordPress.org |
 | [docs/status.md](docs/status.md) | What is done and what is left |
 | [CHANGELOG.md](CHANGELOG.md) | Changes |
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: [SECURITY.md](SECURITY.md).
 
 ## Quick start (development)
 
