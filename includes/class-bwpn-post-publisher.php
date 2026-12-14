@@ -125,7 +125,11 @@ class BWPN_Post_Publisher {
 		if ( ! in_array( $post->post_type, self::post_types(), true ) || '' !== (string) $post->post_password ) {
 			return;
 		}
-		if ( ! self::wants_send( $post_id ) || BWPN_Lib_Db::post_has_notification( $post_id ) ) {
+		if ( ! self::wants_send( $post_id ) ) {
+			return;
+		}
+		if ( BWPN_Lib_Db::post_has_notification( $post_id ) ) {
+			update_post_meta( $post_id, self::META_SEND, false ); // Already sent once; never again.
 			return;
 		}
 

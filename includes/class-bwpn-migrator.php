@@ -51,11 +51,22 @@ class BWPN_Migrator {
 	 * @return bool
 	 */
 	public static function perfecty_present() {
+		return self::users_table_exists() || is_array( get_option( 'perfecty_push' ) );
+	}
+
+	/**
+	 * Whether Perfecty's subscribers table exists. Probes the table directly
+	 * instead of SHOW TABLES, which some hosts restrict.
+	 *
+	 * @return bool
+	 */
+	public static function users_table_exists() {
 		global $wpdb;
-		$table = self::users_table();
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- schema check.
-		$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) === $table;
-		return $found || is_array( get_option( 'perfecty_push' ) );
+		$suppress = $wpdb->suppress_errors( true );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- schema probe.
+		$result = $wpdb->query( $wpdb->prepare( 'SELECT 1 FROM %i LIMIT 1', self::users_table() ) );
+		$wpdb->suppress_errors( $suppress );
+		return false !== $result;
 	}
 
 	/**
@@ -212,8 +223,7 @@ class BWPN_Migrator {
 		$start  = time();
 		$budget = null === $budget ? BWPN_Lib_Push_Server::time_budget() : (int) $budget;
 		$table  = self::users_table();
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- schema check.
-		$exists = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) === $table;
+		$exists = self::users_table_exists();
 
 		while ( $exists ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- one-off import.

@@ -1,451 +1,168 @@
 <?php
-
 /**
- * Class PushServerTest
+ * Push server: jobs, batches, results, locks.
  *
  * @package BWPN
  */
 
 /**
- * Test the BWPN_Lib_Push_Server class
+ * Covers upstream root causes 1, 2, 6 and 7.
  */
-use DMS\PHPUnitExtensions\ArraySubset\ArraySubsetAsserts;
+class Test_Push_Server extends BWPN_Test_Case {
 
-class PushServerTest extends WP_UnitTestCase {
-	use ArraySubsetAsserts;
+	/**
+	 * Schedules a broadcast.
+	 *
+	 * @return int
+	 */
+	private function job() {
+		$id = BWPN_Lib_Push_Server::schedule_broadcast( BWPN_Lib_Payload::build( 'Hello', 'Title' ) );
+		$this->assertIsInt( $id );
+		return $id;
+	}
 
-	private $mocked_vapid_callback = "md5";
+	public function test_sends_to_everyone_in_id_batches() {
+		$this->make_subscribers( 7 );
+		BWPN_Settings::update( array( 'batch_size' => 3 ) );
+		$id = $this->job();
 
-	public function set_up() {
-		parent::set_up();
-		activate_bwpn();
+		$this->assertSame( BWPN_Lib_Db::STATUS_COMPLETED, BWPN_Lib_Push_Server::execute_job( $id, 100 ) );
+		$this->assertSame( array( 3, 3, 1 ), array_map( 'count', $this->sent ) );
+		$job = BWPN_Lib_Db::get_notification( $id );
+		$this->assertSame( 7, (int) $job->succeeded );
+		$this->assertSame( 7, (int) $job->total );
+		$this->assertNotNull( $job->finished_at );
+	}
 
-		if ( ! defined( 'BWPN_VAPID_PRIVATE_KEY' ) && ! defined( 'BWPN_VAPID_PUBLIC_KEY' ) ) {
-			define( 'BWPN_VAPID_PRIVATE_KEY', 'test_private_key' );
-			define( 'BWPN_VAPID_PUBLIC_KEY', 'test_public_key' );
+	public function test_expired_subscribers_are_deleted_and_nobody_is_skipped() {
+		// Root cause 6: deleting rows mid-send must not shift the next batch.
+		$this->make_subscribers( 6, 'ok' );
+		$this->make_subscribers( 6, 'gone' );
+		$this->responses = array( 'gone' => BWPN_Lib_Push_Server::RESULT_EXPIRED );
+		BWPN_Settings::update( array( 'batch_size' => 4 ) );
+		$id = $this->job();
+
+		BWPN_Lib_Push_Server::execute_job( $id, 100 );
+		$sent = array_merge( ...$this->sent );
+		$this->assertCount( 12, $sent );
+		$this->assertCount( 12, array_unique( $sent ) );
+		$this->assertSame( 6, BWPN_Lib_Db::count_subscribers() );
+		$this->assertSame( 6, (int) BWPN_Lib_Db::get_notification( $id )->expired );
+	}
+
+	public function test_zero_success_batch_does_not_stop_the_job() {
+		// Root cause 1.
+		$this->make_subscribers( 3, 'gone' );
+		$this->make_subscribers( 3, 'ok' );
+		$this->responses = array( 'gone' => BWPN_Lib_Push_Server::RESULT_EXPIRED );
+		BWPN_Settings::update( array( 'batch_size' => 3 ) );
+		$id = $this->job();
+
+		$this->assertSame( BWPN_Lib_Db::STATUS_COMPLETED, BWPN_Lib_Push_Server::execute_job( $id, 100 ) );
+		$this->assertSame( 3, (int) BWPN_Lib_Db::get_notification( $id )->succeeded );
+	}
+
+	public function test_auth_errors_never_delete_subscribers() {
+		// Root cause 7.
+		$this->make_subscribers( 4 );
+		$this->responses = array( 'sub' => BWPN_Lib_Push_Server::RESULT_AUTH );
+		$id              = $this->job();
+
+		$this->assertSame( BWPN_Lib_Db::STATUS_FAILED, BWPN_Lib_Push_Server::execute_job( $id, 100 ) );
+		$this->assertSame( 4, BWPN_Lib_Db::count_subscribers() );
+		$this->assertStringContainsString( 'VAPID', BWPN_Lib_Db::get_notification( $id )->last_error );
+		foreach ( BWPN_Lib_Db::get_subscribers( 0, 10 ) as $s ) {
+			$this->assertSame( 0, (int) $s->failure_count );
 		}
 	}
 
-	public function tear_down() {
-        set_error_handler(
-            function ( $errno, $errstr, $errfile, $errline ) {
-                if ( strpos( $errstr, 'gmp extension is not loaded' ) !== false ) {
-                    return true;
-                }
-                return false; // we raise it to the next handler otherwise
-            }
-        );
-		$webpush         = BWPN_External_Webpush::get();
-        restore_error_handler();
-
-		$vapid_generator = array( 'BWPN_External_Webpush', 'createVapidKeys' );
-		BWPN_Lib_Push_Server::bootstrap( array(), $vapid_generator, $webpush );
-
-		\Mockery::close();
-		deactivate_bwpn();
-		parent::tear_down();
+	public function test_failures_count_and_daily_cleanup_removes_repeat_failures() {
+		$this->make_subscribers( 2, 'flaky' );
+		$this->responses = array( 'flaky' => BWPN_Lib_Push_Server::RESULT_RETRY );
+		BWPN_Settings::update( array( 'max_failures' => 2 ) );
+		BWPN_Lib_Push_Server::execute_job( $this->job(), 100 );
+		BWPN_Cron::run_daily();
+		$this->assertSame( 2, BWPN_Lib_Db::count_subscribers() );
+		BWPN_Lib_Push_Server::execute_job( $this->job(), 100 );
+		BWPN_Cron::run_daily();
+		$this->assertSame( 0, BWPN_Lib_Db::count_subscribers() );
 	}
 
-	/**
-	 * Test the creation of the vapid keys
-	 */
-	public function test_vapid_keys_creation() {
-		$mocked_server = Mockery::mock( 'webpush' );
-
-		$mocked_vapid_generator = Mockery::mock( 'vapid_generator' );
-		$mocked_vapid_generator
-		->shouldReceive( 'createVapidKeys' )
-		->andReturn(
+	public function test_stale_lock_is_taken_over_and_fresh_lock_is_respected() {
+		// Root cause 2.
+		$this->make_subscribers( 2 );
+		$id = $this->job();
+		BWPN_Lib_Db::update_notification(
+			$id,
 			array(
-				'publicKey'  => 'test_public_key',
-				'privateKey' => 'test_private_key',
+				'status'   => BWPN_Lib_Db::STATUS_RUNNING,
+				'is_taken' => 1,
+				'taken_at' => BWPN_Lib_Db::now(),
 			)
-		)
-		->once();
-		$mocked_vapid_callback = array( $mocked_vapid_generator, 'createVapidKeys' );
-
-		BWPN_Lib_Push_Server::bootstrap( array(), $mocked_vapid_callback, $mocked_server );
-
-		$result = BWPN_Lib_Push_Server::create_vapid_keys();
-
-		$expected = array(
-			'publicKey'  => 'test_public_key',
-			'privateKey' => 'test_private_key',
 		);
-		$this->assertSame( $expected, $result );
+		$this->assertSame( '', BWPN_Lib_Push_Server::execute_job( $id, 100 ) );
+
+		BWPN_Lib_Db::update_notification( $id, array( 'taken_at' => BWPN_Lib_Db::now( time() - HOUR_IN_SECONDS ) ) );
+		$this->assertContains( $id, BWPN_Lib_Push_Server::watchdog() );
+		$this->assertSame( BWPN_Lib_Db::STATUS_COMPLETED, BWPN_Lib_Push_Server::execute_job( $id, 100 ) );
 	}
 
-	/**
-	 * Test sending one notification is successful
-	 */
-	public function test_send_one_notification_success() {
-		$mocked_server_result = Mockery::mock( 'result' );
-		$mocked_server_result
-		->shouldReceive( 'isSuccess' )
-		->andReturn( true )
-		->once();
-
-		$mocked_server = Mockery::mock( 'webpush' );
-		$mocked_server
-		->shouldReceive(
-			array(
-				'queueNotification' => true,
-				'flush'            => array( $mocked_server_result ),
-			)
-		)
-		->once();
-
-		BWPN_Lib_Push_Server::bootstrap( array(), $this->mocked_vapid_callback, $mocked_server );
-
-		$id            = BWPN_Lib_Db::create_user( 'my_endpoint_url', 'my_key_auth', 'my_p256dh_key', '127.0.0.1' );
-		$users = array(
-			BWPN_Lib_Db::get_user( $id ),
-		);
-		[$succeeded, $failed]        = BWPN_Lib_Push_Server::send_notification( 'this_is_the_payload', $users );
-
-		$this->assertSame( 1, $succeeded );
-		$this->assertSame( 0, $failed );
+	public function test_scheduled_job_waits_until_due() {
+		$this->make_subscribers( 1 );
+		$id = BWPN_Lib_Push_Server::schedule_broadcast( BWPN_Lib_Payload::build( 'Later' ), time() + HOUR_IN_SECONDS );
+		$this->assertSame( '', BWPN_Lib_Push_Server::execute_job( $id, 100 ) );
+		$this->assertSame( array(), $this->sent );
+		$this->assertNotFalse( wp_next_scheduled( BWPN_Cron::JOB_HOOK, array( $id ) ) );
 	}
 
-    /**
-     * Test sending one notification failed
-     */
-    public function test_send_one_notification_failed() {
-        $mocked_response = Mockery::mock('response');
-        $mocked_response
-            ->shouldReceive(
-                array(
-                    'getStatusCode' => 503 //server temporary unavailable
-                )
-            )
-            ->once();
-        $mocked_server_result = Mockery::mock( 'result' );
-        $mocked_server_result
-            ->shouldReceive(
-                array(
-                    'isSuccess' => false,
-                    'getReason' => 'mocked reason',
-                    'getEndpoint' => 'my_endpoint_url',
-                    'isSubscriptionExpired' => false,
-                    'getResponse' => $mocked_response
-                )
-            )
-            ->once();
-
-        $mocked_server = Mockery::mock( 'webpush' );
-        $mocked_server
-            ->shouldReceive(
-                array(
-                    'queueNotification' => true,
-                    'flush'            => array( $mocked_server_result ),
-                )
-            )
-            ->once();
-
-        BWPN_Lib_Push_Server::bootstrap( array(), $this->mocked_vapid_callback, $mocked_server );
-
-        $id            = BWPN_Lib_Db::create_user( 'my_endpoint_url', 'my_key_auth', 'my_p256dh_key', '127.0.0.1' );
-        $users = array(
-            BWPN_Lib_Db::get_user( $id ),
-        );
-        [$succeeded, $failed]        = BWPN_Lib_Push_Server::send_notification( 'this_is_the_payload', $users );
-
-        $this->assertSame( 0, $succeeded );
-	    $this->assertSame( 1, $failed );
-    }
-
-	/**
-	 * Test sending one notification failed
-	 */
-	public function test_send_one_notification_unauthorize_not_found() {
-	    $mocked_response = Mockery::mock('response');
-	    $mocked_response
-            ->shouldReceive(
-                array(
-                    'getStatusCode' => 403 // unauthorized
-                )
-            )
-        ->once();
-
-		$mocked_server_result = Mockery::mock( 'result' );
-		$mocked_server_result
-		->shouldReceive(
-			array(
-				'isSuccess' => false,
-				'getReason' => 'mocked reason',
-                'getEndpoint' => 'my_endpoint_url',
-                'isSubscriptionExpired' => false,
-                'getResponse' => $mocked_response
-			)
-		)
-		->once();
-
-		$mocked_server = Mockery::mock( 'webpush' );
-		$mocked_server
-		->shouldReceive(
-			array(
-				'queueNotification' => true,
-				'flush'            => array( $mocked_server_result ),
-			)
-		)
-		->once();
-
-		BWPN_Lib_Push_Server::bootstrap( array(), $this->mocked_vapid_callback, $mocked_server );
-
-		$id            = BWPN_Lib_Db::create_user( 'my_endpoint_url', 'my_key_auth', 'my_p256dh_key', '127.0.0.1' );
-        $user_before = BWPN_Lib_Db::get_user($id);
-		$users = array(
-			BWPN_Lib_Db::get_user( $id ),
-		);
-		[$succeeded, $failed]        = BWPN_Lib_Push_Server::send_notification( 'this_is_the_payload', $users );
-
-        $user_after = BWPN_Lib_Db::get_user($id);
-
-        $this->assertSame( 0, $succeeded );
-		$this->assertSame( 1, $failed );
-		$this->assertNotSame(null, $user_before);
-        $this->assertSame(null, $user_after);
-	}
-
-    /**
-     * Test sending one notification to an expired subscription
-     */
-    public function test_send_one_notification_expired_subscription() {
-        $mocked_server_result = Mockery::mock( 'result' );
-        $mocked_server_result
-            ->shouldReceive(
-                array(
-                    'isSuccess' => false,
-                    'getReason' => 'mocked reason',
-                    'getEndpoint' => 'my_endpoint_url',
-                    'isSubscriptionExpired' => true,
-                )
-            )
-            ->once();
-
-        $mocked_server = Mockery::mock( 'webpush' );
-        $mocked_server
-            ->shouldReceive(
-                array(
-                    'queueNotification' => true,
-                    'flush'            => array( $mocked_server_result ),
-                )
-            )
-            ->once();
-
-        BWPN_Lib_Push_Server::bootstrap( array(), $this->mocked_vapid_callback, $mocked_server );
-
-        $id            = BWPN_Lib_Db::create_user( 'my_endpoint_url', 'my_key_auth', 'my_p256dh_key', '127.0.0.1' );
-        $user_before = BWPN_Lib_Db::get_user($id);
-        $users = array(
-            BWPN_Lib_Db::get_user( $id ),
-        );
-        [$succeeded, $failed]        = BWPN_Lib_Push_Server::send_notification( 'this_is_the_payload', $users );
-
-        $user_after = BWPN_Lib_Db::get_user($id);
-
-        $this->assertSame( 0, $succeeded );
-	    $this->assertSame( 1, $failed );
-	    $this->assertNotSame(null, $user_before);
-        $this->assertEquals(null, $user_after);
-    }
-
-	/**
-	 * Test schedule broadcast async
-	 */
-	public function test_schedule_broadcast_async() {
-		$payload         = array('this_is_the_payload');
-		$notification_id = BWPN_Lib_Push_Server::schedule_broadcast_async( $payload );
-		$next            = wp_next_scheduled( 'bwpn_broadcast_notification_event', array( $notification_id ) );
-
-		$this->assertNotFalse( $next );
-	}
-
-	/**
-	 * Test schedule broadcast async fails
-	 */
-	public function test_schedule_broadcast_async_fails() {
-		$options                         = get_option( 'bwpn_settings' );
-		$options['use_action_scheduler'] = true;
-		update_option( 'bwpn_settings', $options );
-
-		$payload         = array('this_is_the_payload');
-		$notification_id = BWPN_Lib_Push_Server::schedule_broadcast_async( $payload );
-		$next            = wp_next_scheduled( 'bwpn_broadcast_notification_event', array( $notification_id ) );
-
-		$this->assertFalse( $next );
-		$this->assertFalse( $notification_id );
-	}
-
-	/**
-	 * Test the execution of a broadcast batch
-	 */
-	public function test_execute_broadcast_batch() {
-		$payload = array('this_is_the_payload');
-
-		$mocked_server_result = Mockery::mock( 'result' );
-		$mocked_server_result
-		->shouldReceive( 'isSuccess' )
-		->andReturn( true )
-		->twice();
-
-		$mocked_server = Mockery::mock( 'webpush' );
-		$mocked_server
-		->shouldReceive(
-			array(
-				'flush' => array( $mocked_server_result, $mocked_server_result),
-			)
-		)
-		->once()
-		->shouldReceive(
-			array(
-				'queueNotification' => true,
-			)
-		)
-		->twice();
-
-		// base data
-		BWPN_Lib_Push_Server::bootstrap( array(), $this->mocked_vapid_callback, $mocked_server );
-		BWPN_Lib_Db::create_user( 'my_endpoint_url', 'my_key_auth', 'my_p256dh_key', '127.0.0.1' );
-		BWPN_Lib_Db::create_user( 'my_endpoint_url2', 'my_key_auth2', 'my_p256dh_key2', '127.0.0.1' );
-		$notification_id = BWPN_Lib_Push_Server::schedule_broadcast_async( $payload );
-		// simulate the cron doing its job
-		wp_clear_scheduled_hook( 'bwpn_broadcast_notification_event', array( $notification_id ) );
-
-		// fire execution that send all the notifications
-		$res_first = BWPN_Lib_Push_Server::execute_broadcast_batch( $notification_id );
-		// no additional jobs should have been scheduled
-		$next_after_first_execution = wp_next_scheduled( 'bwpn_broadcast_notification_event', array( $notification_id ) );
-
-		// check that subsequent calls do nothing
-		$res_false = BWPN_Lib_Push_Server::execute_broadcast_batch( $notification_id );
-
-		// assertions
-		$notification = BWPN_Lib_Db::get_notification( $notification_id );
-		$expected     = array(
-			'payload'     => '["this_is_the_payload"]',
-			'total'       => 2,
-			'succeeded'   => 2,
-			'last_cursor' => 2,
-			'batch_size'  => 1500,
-			'status'      => 'completed',
-			'is_taken'    => 0,
-		);
-
-		$this->assertArraySubset( $expected, (array) $notification );
-		$this->assertNotFalse( $res_first);
-		$this->assertFalse( $res_false );
-		$this->assertFalse( $next_after_first_execution );
-	}
-
-	/**
-	 * Test the execution of two broadcast batches
-	 */
-	public function test_execute_broadcast_batch_multiple() {
-		$payload = array('this_is_the_payload');
-
-		$mocked_server_result = Mockery::mock( 'result' );
-		$mocked_server_result
-		->shouldReceive( 'isSuccess' )
-		->andReturn( true )
-		->times( 3 );
-
-		$mocked_server = Mockery::mock( 'webpush' );
-		$mocked_server
-		->shouldReceive('flush')
-		-> andReturnUsing(
-			function() use ( $mocked_server_result ) {
-				sleep(2);
-				return array( $mocked_server_result, $mocked_server_result ); // first batch, 2 items
+	public function test_exceptions_retry_then_fail() {
+		$this->make_subscribers( 1 );
+		BWPN_Lib_Push_Server::set_sender(
+			static function () {
+				throw new RuntimeException( 'boom' );
 			}
-		)
-		->once()
-		->shouldReceive(
-			array(
-				'flush' => array( $mocked_server_result ), // second batch, 1 item
-			)
-		)
-		->once()
-		->shouldReceive(
-			array(
-				'queueNotification' => true, // total notifications: 3 items
-			)
-		)
-		->times( 3 );
-
-		// test setup
-		$options               = get_option( 'bwpn_settings' );
-		$options['batch_size'] = 2;
-		update_option( 'bwpn_settings', $options );
-		BWPN_Lib_Push_Server::bootstrap( array(), $this->mocked_vapid_callback, $mocked_server, 2 );
-		BWPN_Lib_Db::create_user( 'my_endpoint_url', 'my_key_auth', 'my_p256dh_key', '127.0.0.1' );
-		BWPN_Lib_Db::create_user( 'my_endpoint_url2', 'my_key_auth2', 'my_p256dh_key2', '127.0.0.1' );
-		BWPN_Lib_Db::create_user( 'my_endpoint_url3', 'my_key_auth3', 'my_p256dh_key3', '127.0.0.1' );
-		$notification_id = BWPN_Lib_Push_Server::schedule_broadcast_async( $payload );
-		// simulate the cron doing its job
-		wp_clear_scheduled_hook( 'bwpn_broadcast_notification_event', array( $notification_id ) );
-
-		// fire execution, it should execute the first 2, with a time limit exceeded warning
-		$res_first = BWPN_Lib_Push_Server::execute_broadcast_batch( $notification_id );
-		// the next execution should have been scheduled as a single event, $next_after_first_execution should NOT be false
-		$next_after_first_execution = wp_next_scheduled( 'bwpn_broadcast_notification_event', array( $notification_id ) );
-
-		// simulate the cron doing its job
-		wp_clear_scheduled_hook( 'bwpn_broadcast_notification_event', array( $notification_id ) );
-		// second execution, the rest of the remaining entries to send
-		$res_second = BWPN_Lib_Push_Server::execute_broadcast_batch( $notification_id );
-
-		// there should not be a third execution
-		$next_after_second_execution = wp_next_scheduled( 'bwpn_broadcast_notification_event', array( $notification_id ) );
-
-		// we simulate another execution, should return false
-		$res_false = BWPN_Lib_Push_Server::execute_broadcast_batch( $notification_id );
-
-		$notification = BWPN_Lib_Db::get_notification( $notification_id );
-		$expected     = array(
-			'payload'     => '["this_is_the_payload"]',
-			'total'       => 3,
-			'succeeded'   => 3,
-			'last_cursor' => 3,
-			'batch_size'  => 2,
-			'status'      => 'completed',
-			'is_taken'    => 0,
 		);
-
-		$this->assertNotFalse( $next_after_first_execution );
-		$this->assertFalse( $next_after_second_execution );
-		$this->assertArraySubset( $expected, (array) $notification );
-		$this->assertNotFalse( $res_first );
-		$this->assertNotFalse( $res_second );
-		$this->assertFalse( $res_false );
+		$id = $this->job();
+		$this->assertSame( BWPN_Lib_Db::STATUS_RUNNING, BWPN_Lib_Push_Server::execute_job( $id, 100 ) );
+		$this->assertSame( BWPN_Lib_Db::STATUS_RUNNING, BWPN_Lib_Push_Server::execute_job( $id, 100 ) );
+		$this->assertSame( BWPN_Lib_Db::STATUS_FAILED, BWPN_Lib_Push_Server::execute_job( $id, 100 ) );
+		$this->assertStringContainsString( 'boom', BWPN_Lib_Db::get_notification( $id )->last_error );
 	}
 
-	/**
-	 * Test the execution of a non existing notification
-	 */
-	public function test_execute_broadcast_batch_notification_not_found() {
-		$res = BWPN_Lib_Push_Server::execute_broadcast_batch( 22332323 );
-		$this->assertSame( false, $res );
+	public function test_cancel_and_resume_continue_from_cursor() {
+		$ids = $this->make_subscribers( 4 );
+		$id  = $this->job();
+		BWPN_Lib_Db::update_notification( $id, array( 'last_cursor' => $ids[1] ) );
+		$this->assertTrue( BWPN_Lib_Push_Server::cancel_job( $id ) );
+		$this->assertTrue( BWPN_Lib_Push_Server::resume_job( $id ) );
+		BWPN_Lib_Push_Server::execute_job( $id, 100 );
+		$this->assertSame( array( $ids[2], $ids[3] ), $this->sent[0] );
 	}
 
-	/**
-	 * Test the execution of an already taken notification
-	 */
-	public function test_execute_broadcast_batch_notification_taken() {
-		$notification_id = BWPN_Lib_Db::create_notification( 'my_payload', BWPN_Lib_Db::NOTIFICATIONS_STATUS_SCHEDULED, 35, 20 );
-		BWPN_Lib_Db::take_notification( $notification_id );
+	public function test_classify_maps_push_service_responses() {
+		$this->assertSame( 'ok', BWPN_Lib_Push_Server::classify( true, 201 ) );
+		$this->assertSame( 'expired', BWPN_Lib_Push_Server::classify( false, 410 ) );
+		$this->assertSame( 'expired', BWPN_Lib_Push_Server::classify( false, 404 ) );
+		$this->assertSame( 'auth', BWPN_Lib_Push_Server::classify( false, 403 ) );
+		$this->assertSame( 'auth', BWPN_Lib_Push_Server::classify( false, 401 ) );
+		$this->assertSame( 'invalid', BWPN_Lib_Push_Server::classify( false, 413 ) );
+		$this->assertSame( 'retry', BWPN_Lib_Push_Server::classify( false, 503 ) );
+		$this->assertSame( 'retry', BWPN_Lib_Push_Server::classify( false, 0 ) );
+	}
 
-		// fire the execution
-		$res = BWPN_Lib_Push_Server::execute_broadcast_batch( $notification_id );
+	public function test_times_are_utc() {
+		// Root cause 3.
+		update_option( 'timezone_string', 'Australia/Sydney' );
+		$this->make_subscribers( 1 );
+		$when = time() + 3600;
+		$id   = BWPN_Lib_Push_Server::schedule_broadcast( BWPN_Lib_Payload::build( 'x' ), $when );
+		$this->assertSame( gmdate( 'Y-m-d H:i:s', $when ), BWPN_Lib_Db::get_notification( $id )->scheduled_at );
+	}
 
-		// there should not be any execution afterwards
-		$next_after_execution = wp_next_scheduled( 'bwpn_broadcast_notification_event', array( $notification_id ) );
-
-		// the notification status should be the same (scheduled)
-		$notification = BWPN_Lib_Db::get_notification( $notification_id );
-
-		$this->assertSame( false, $res );
-		$this->assertSame( 'scheduled', $notification->status );
-		$this->assertFalse( $next_after_execution );
+	public function test_no_keys_refuses_to_schedule() {
+		delete_option( BWPN_Settings::OPTION_PUBLIC_KEY );
+		$result = BWPN_Lib_Push_Server::schedule_broadcast( BWPN_Lib_Payload::build( 'x' ) );
+		$this->assertWPError( $result );
+		BWPN_Activator::ensure_keys();
 	}
 }
