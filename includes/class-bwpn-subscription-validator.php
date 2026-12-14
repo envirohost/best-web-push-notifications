@@ -199,6 +199,9 @@ class BWPN_Subscription_Validator {
 		if ( str_ends_with( $host, 'googleapis.com' ) ) {
 			return 'Chrome / Android (FCM)';
 		}
+		if ( str_ends_with( $host, '.google.com' ) ) {
+			return 'Chromium (Google)';
+		}
 		if ( str_ends_with( $host, 'mozilla.com' ) ) {
 			return 'Firefox';
 		}

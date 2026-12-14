@@ -32,6 +32,7 @@ submission.
 | WordPress.org Plugin Check on 7.2 | No errors |
 | Release zip build, GitHub Actions (tests, release, WordPress.org deploy) | Done |
 | Docs: README, readme.txt, CHANGELOG, CONTRIBUTING, SECURITY, templates, docs/ | Done |
+| WordPress.org listing: icon, banners, 4 screenshots (`.wordpress-org/`) | Done (replace if you want custom artwork) |
 
 ## Verification log
 
@@ -70,8 +71,7 @@ the subscriber disappears from Subscribers.
 1. Push to GitHub and make `main` the default branch (maintainer).
 2. Tag `v2.0.0` to create the GitHub Release with the zip (maintainer).
 3. Manual browser checklist above.
-4. Listing images in `.wordpress-org/` and screenshots (see docs/release.md).
-5. WordPress.org: account with 2FA, submit the `--wporg` zip, then add the
+4. WordPress.org: account with 2FA, submit the `--wporg` zip, then add the
    SVN secrets for automatic deploys (see docs/release.md).
 
 ## Known limitations and decisions

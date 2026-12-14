@@ -43,10 +43,13 @@ class BWPN_Lib_Utils {
 		);
 
 		$https           = 0 === strpos( home_url( '/' ), 'https://' );
+		$local           = (bool) preg_match( '#^http://(localhost|127\.0\.0\.1|\[::1\]|[^/:]+\.localhost)(:\d+)?/#', home_url( '/' ) );
 		$checks['https'] = array(
-			'ok'     => $https,
+			'ok'     => $https || $local,
 			'label'  => __( 'HTTPS', 'best-web-push-notifications' ),
-			'detail' => $https ? __( 'The site uses HTTPS.', 'best-web-push-notifications' ) : __( 'Browsers only allow push notifications on HTTPS sites.', 'best-web-push-notifications' ),
+			'detail' => $https
+				? __( 'The site uses HTTPS.', 'best-web-push-notifications' )
+				: ( $local ? __( 'Local development address: browsers treat it as secure. Live sites need HTTPS.', 'best-web-push-notifications' ) : __( 'Browsers only allow push notifications on HTTPS sites.', 'best-web-push-notifications' ) ),
 		);
 
 		$missing = array();

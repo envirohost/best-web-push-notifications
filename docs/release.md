@@ -34,8 +34,8 @@ header). Both land in `dist/`.
    Expect a review email within a few weeks; reply from the same account.
 4. Have a fallback name ready in case the reviewers question "Best" in the
    name. The slug cannot be changed after approval.
-5. Add listing images in `.wordpress-org/` (copied to SVN `assets/` on
-   deploy): `banner-772x250.png`, `banner-1544x500.png`, `icon-128x128.png`,
+5. Listing images are in `.wordpress-org/` (copied to SVN `assets/` on
+   deploy); replace them with your own artwork if you like: `banner-772x250.png`, `banner-1544x500.png`, `icon-128x128.png`,
    `icon-256x256.png`, and `screenshot-1.png` ... `screenshot-4.png` matching
    the `== Screenshots ==` captions in `readme.txt`.
 
