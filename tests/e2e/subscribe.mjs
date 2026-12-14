@@ -68,7 +68,32 @@ if (sub && process.env.WP_PATH) {
 }
 
 step('bell rendered', await page.locator('#bwpn-settings-open').count() === 1)
+if (sub) {
+  // Opt out through the bell: the server must forget the subscription.
+  await page.click('#bwpn-settings-open')
+  const box = page.locator('#bwpn-settings-subscribed')
+  const checked = await box.isChecked()
+  step('bell shows subscribed', checked)
+  if (checked) {
+    await box.uncheck()
+    await page.waitForFunction(() => localStorage.getItem('bwpn_optout') === '1', null, { timeout: 15000 }).catch(() => {})
+    const status = await page.evaluate(async ({ url, endpoint }) => {
+      const res = await fetch(url + '/subscriptions/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint }) })
+      return res.json()
+    }, { url: opts.serverUrl, endpoint: sub })
+    step('opt-out removed the subscription on the server', status.subscribed === false, JSON.stringify(status))
+  }
+}
+
 step('no page errors', errors.length === 0, errors.join(' | '))
+
+// A new visitor (permission not decided yet) sees the opt-in prompt.
+const visitor = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'bwpn-e2e-')), { channel: 'chromium' })
+const vpage = visitor.pages()[0] || await visitor.newPage()
+await vpage.goto(base + '/', { waitUntil: 'load' })
+const prompted = await vpage.waitForSelector('#bwpn-dialog-container', { state: 'visible', timeout: 15000 }).then(() => true).catch(() => false)
+step('new visitor sees the opt-in prompt', prompted)
+await visitor.close()
 
 await context.close()
 process.exit(results.every((r) => r.ok) ? 0 : 1)
