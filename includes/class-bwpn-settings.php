@@ -201,10 +201,13 @@ class BWPN_Settings {
 		if ( '' === $scope ) {
 			$scope = self::DEFAULT_SCOPE;
 		}
-		$scope = '/' . trim( $scope, '/' ) . '/';
-		$scope = preg_replace( '#/+#', '/', $scope );
-		$home  = wp_parse_url( home_url( '/' ), PHP_URL_PATH );
-		$home  = is_string( $home ) ? rtrim( $home, '/' ) : '';
+		// Keep a trailing slash only if configured: browsers treat "/a/b" and
+		// "/a/b/" as different scopes, and Perfecty Push used "/perfecty/push".
+		$trailing = '/' === substr( $scope, -1 );
+		$scope    = '/' . trim( $scope, '/' ) . ( $trailing ? '/' : '' );
+		$scope    = (string) preg_replace( '#/+#', '/', $scope );
+		$home     = wp_parse_url( home_url( '/' ), PHP_URL_PATH );
+		$home     = is_string( $home ) ? rtrim( $home, '/' ) : '';
 		if ( '' !== $home && 0 !== strpos( $scope, $home . '/' ) ) {
 			$scope = $home . $scope;
 		}

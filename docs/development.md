@@ -73,6 +73,9 @@ through the push service.
 WP_PATH=/srv/wp node tests/e2e/subscribe.mjs http://localhost:8080
 ```
 
+`tests/e2e/migrate-perfecty.mjs` tests migration from a real Perfecty Push
+install (see its header comment for the setup).
+
 Use `http://localhost` (a secure context) or HTTPS. It needs full Chromium
 (`channel: 'chromium'`) in a persistent profile: Playwright's headless shell
 always denies notifications, and Chrome disables push in incognito.

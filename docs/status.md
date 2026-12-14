@@ -47,9 +47,13 @@ Environment: WordPress 7.1 and 7.2, PHP 8.3, MariaDB, Chromium (Playwright).
 | Zip installed on a fresh WordPress 7.2 site: activation, keys, health checks | Pass |
 | Browser: config printed without nonce, worker registered at scope, real push subscription created and stored (`aes128gcm`) | Pass |
 | Real delivery: `wp bwpn send --now` -> Google push service -> notification shown in Chromium | Pass |
+| Migration from a real Perfecty Push 1.6.5 install (WordPress.org copy): browser subscribed via Perfecty, plugin activated, subscriber and scope imported, our worker took over Perfecty's scope, browser kept its original subscription with no duplicate | Pass |
 | Earlier manual checks (session 2): rate limit, 410 removal, 403 keeps subscribers, stale locks, Perfecty import of 1,203 rows, admin pages | Pass |
 
-Bugs found and fixed by these tests: SDK waited on the push service before
+Bugs found and fixed by these tests: the service worker scope was
+normalised to a trailing slash, so on migrated sites (Perfecty used
+`/perfecty/push`) browsers would have got a second registration and
+duplicate notifications; SDK waited on the push service before
 drawing the bell; Chromium's `jmt17.google.com` push host was rejected; the
 send flag stayed ticked on republished posts; the Perfecty table check
 failed where `SHOW TABLES` is restricted; settings saves from the importers
@@ -59,7 +63,11 @@ could reset other settings.
 
 - Safari on macOS, iPhone/iPad home-screen app (Apple push service)
 - Firefox (Mozilla push service) and Edge on Windows (WNS)
-- Migration from a live Perfecty Push site with real subscribers
+- Delivery to a migrated Perfecty subscriber. In the test sandbox even Perfecty
+  itself cannot deliver to subscriptions its SDK created (it reports success,
+  the browser shows nothing), so this needs a real site. Run
+  `tests/e2e/migrate-perfecty.mjs` against a staging copy, or send yourself a
+  test after migrating.
 - Classic editor meta box and block editor panel clicked through in a browser
 
 Checklist: subscribe from each browser, run Tools > Send me a test, click

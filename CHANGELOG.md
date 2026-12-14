@@ -35,7 +35,8 @@ First release of the fork of Perfecty Push Notifications 1.6.5.
   global rate limits, push-service allowlist and endpoint rotation.
 - Block editor panel and classic meta box with optional custom title.
 - Perfecty Push import (keys, settings, scope, subscribers), automatic on
-  first activation.
+  first activation; the worker takes over Perfecty's exact scope so
+  existing browsers keep their subscription.
 - JSON backup/restore including VAPID keys, CSV export/import.
 - Admin: dashboard with health checks, scheduling in the site time zone,
   cancel/resume jobs, Tools page, test send.

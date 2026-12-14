@@ -7,7 +7,8 @@
 export const STORAGE_PREFIX = 'bwpn_'
 export const DISMISS_DAYS = 30
 export const RESYNC_HOURS = 24
-export const LEGACY_SCRIPT = /perfecty-push-sw/i
+// Perfecty Push 1.x served its worker from its plugin folder (service-worker-loader.js.php).
+export const LEGACY_SCRIPT = /perfecty-push/i
 
 /* ----------------------------------------------------------------------
  * Storage (localStorage, failure-safe)

@@ -168,7 +168,7 @@ class Test_Features extends BWPN_Test_Case {
 		$this->assertSame( 3, $state['imported'] );
 		$this->assertSame( 1, $state['skipped'] );
 		$this->assertSame( $keys['publicKey'], BWPN_Settings::public_key() );
-		$this->assertSame( '/perfecty/push/', BWPN_Settings::scope() );
+		$this->assertSame( '/perfecty/push', BWPN_Settings::scope() );
 		$this->assertSame( 'From Perfecty', BWPN_Settings::str( 'dialog_title' ) );
 		$this->assertNotNull( BWPN_Lib_Db::get_subscriber_by_uuid( $uuid ) );
 		$wpdb->query( "DROP TABLE $table" ); // phpcs:ignore WordPress.DB
