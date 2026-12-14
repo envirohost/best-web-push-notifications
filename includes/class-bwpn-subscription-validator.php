@@ -31,6 +31,7 @@ class BWPN_Subscription_Validator {
 		$hosts = array(
 			'fcm.googleapis.com',            // Chrome, Edge on Android/macOS, Opera, Samsung Internet, Brave.
 			'android.googleapis.com',        // Legacy GCM endpoints still present in old databases.
+			'jmt17.google.com',              // Chromium builds without Google's keys (open-source Chromium, some forks).
 			'updates.push.services.mozilla.com', // Firefox.
 			'*.push.services.mozilla.com',
 			'*.notify.windows.com',          // Edge on Windows (WNS).

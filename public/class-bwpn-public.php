@@ -40,6 +40,16 @@ class BWPN_Public {
 	}
 
 	/**
+	 * Base URL of the subscription REST routes.
+	 *
+	 * @return string
+	 */
+	public static function rest_base() {
+		$server = trim( BWPN_Settings::str( 'server_url' ) );
+		return '' !== $server ? untrailingslashit( esc_url_raw( $server ) ) : untrailingslashit( rest_url( BWPN_Subscribers_Rest::NAMESPACE ) );
+	}
+
+	/**
 	 * SDK configuration. Contains no nonce: the subscription routes do not
 	 * need one, so page caches can safely store it.
 	 *
@@ -47,9 +57,8 @@ class BWPN_Public {
 	 */
 	public static function config() {
 		$icon_id = BWPN_Settings::int( 'default_icon' );
-		$server  = trim( BWPN_Settings::str( 'server_url' ) );
 		$config  = array(
-			'serverUrl'              => '' !== $server ? untrailingslashit( esc_url_raw( $server ) ) : untrailingslashit( rest_url( BWPN_Subscribers_Rest::NAMESPACE ) ),
+			'serverUrl'              => self::rest_base(),
 			'vapidPublicKey'         => BWPN_Settings::public_key(),
 			'serviceWorkerUrl'       => BWPN_Service_Worker::worker_url(),
 			'serviceWorkerScope'     => BWPN_Settings::scope(),

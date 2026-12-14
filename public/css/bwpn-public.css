@@ -132,3 +132,36 @@ margin-bottom: 20px;
 .bwpn-settings-container #bwpn-settings-open svg:focus {
   padding: 12px;
 }
+
+/* iPhone/iPad "Add to Home Screen" hint */
+.bwpn-ios-hint {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 2147483000;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  background: #fff;
+  color: #1d2327;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.bwpn-ios-hint span {
+  flex: 1;
+}
+
+.bwpn-ios-hint-close {
+  background: none;
+  border: 0;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  color: inherit;
+  padding: 0 4px;
+}

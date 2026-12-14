@@ -1,124 +1,80 @@
-import Options from './lib/push_api/options'
-import DialogControl from './controls/dialog'
-import SettingsControl from './controls/settings'
-import Registration from './lib/push_api/registration'
-import Permission from './lib/push_api/permission'
-import Features from './lib/push_api/features'
-import Storage from './lib/push_api/storage'
-import Logger from './lib/logger'
-import ServiceInstaller from './lib/push_api/service_installer'
+/**
+ * Best Web Push Notifications - browser entry point.
+ * Configuration comes from window.BWPNOptions (printed by the plugin).
+ */
+import {
+  createController, isSupported, needsIosHint, permission, shouldPrompt, waitForTriggers
+} from './core'
+import { createBell, createDialog, createIosHint } from './ui'
 
-const PerfectyPush = (() => {
-  /**
-   * Start Perfecty Push if the requirements are fulfilled
-   * @param customOptions object with all the custom options as properties
-   * @returns {boolean} true if successful, otherwise false
-   */
-  const start = async (customOptions = {}) => {
-    Options.init(customOptions)
-    Logger.setup({ verbose: Options.loggerVerbose, level: Options.loggerLevel })
+export async function start (win, options) {
+  const debug = options.loggerLevel === 'debug'
+  const log = (...args) => { if (debug) win.console.log('[BWPN]', ...args) }
+  const doc = win.document
 
-    Logger.info('Starting Perfecty Push SDK')
-    Logger.debug('SDK options', Options)
+  if (!options.vapidPublicKey || !options.serverUrl) return 'misconfigured'
 
-    if (!isSupportedAndEnabled()) {
-      Logger.info('Browser is not supported or the SDK is not enabled')
+  if (!isSupported(win)) {
+    if (options.iosHint && needsIosHint(win)) {
+      try {
+        if (win.localStorage.getItem('bwpn_ioshint') !== '1') {
+          createIosHint(doc, options.iosHint, () => { try { win.localStorage.setItem('bwpn_ioshint', '1') } catch { /* storage blocked */ } })
+          return 'ios-hint'
+        }
+      } catch { /* storage blocked */ }
+    }
+    log('Push is not supported in this browser')
+    return 'unsupported'
+  }
+
+  const ctl = createController(win, options, { log })
+  const visits = ctl.store.addVisit()
+
+  // Background: a slow or unreachable push service must never block the UI.
+  const syncing = ctl.sync().catch((e) => log('Sync failed', e))
+
+  let dialog = null
+  const ensureDialog = () => {
+    if (!dialog) {
+      dialog = createDialog(doc, options, {
+        onAccept: async () => {
+          try { await ctl.requestAndSubscribe() } catch (e) { log('Subscribe failed', e) }
+          if (bell) bell.refresh()
+        },
+        onDismiss: () => ctl.store.dismiss()
+      })
+    }
+    return dialog
+  }
+
+  let bell = null
+  bell = createBell(doc, options, {
+    isSubscribed: () => permission(win) === 'granted' && !ctl.store.optedOut() && !!ctl.store.syncedEndpoint(),
+    isDenied: () => permission(win) === 'denied',
+    onOpenWhenNotGranted: () => {
+      if (permission(win) === 'default') { ensureDialog().show(); return true }
       return false
-    }
+    },
+    onToggle: (on) => on ? ctl.subscribe() : ctl.unsubscribe()
+  })
 
-    await ServiceInstaller.removeConflicts()
-
-    if (!hasMinimumVisits()) {
-      Logger.info('Do not show yet. Required visits to display the prompt: ' + Options.visitsToDisplayPrompt)
-      return true
-    }
-
-    if (Options.askPermissionsDirectly) {
-      await askPermissionsDirectly()
-    } else {
-      drawHtmlControls()
-    }
-
-    if (Permission.isGranted() && Storage.optedOut() === false) {
-      Logger.info('The user is subscribed to Push Notifications')
-      await checkInstallation()
-      await checkRegistration()
-    } else {
-      Logger.info('The user is not subscribed to Push Notifications')
-    }
-
-    Logger.info('Perfecty Push SDK was started')
-    return true
+  if (shouldPrompt({
+    perm: permission(win),
+    visits,
+    promptVisits: options.promptVisits,
+    dismissedAt: ctl.store.dismissedAt(),
+    optedOut: ctl.store.optedOut()
+  })) {
+    await waitForTriggers(win, { delay: options.promptDelay, scroll: options.promptScroll })
+    if (permission(win) === 'default') ensureDialog().show()
+    return 'prompted'
   }
+  syncing.then(() => bell.refresh())
+  return 'ready'
+}
 
-  /**
-   * Check if the browser has the required features and if Perfecty is enabled
-   * @returns {*|boolean} true if supported and enabled, otherwise false
-   */
-  const isSupportedAndEnabled = () => {
-    return (Features.isSupported() && Options.enabled)
-  }
-
-  /**
-   * Returns if the minimum number of visits has been reached.
-   * In case the permissions have already been asked, it will always be true,
-   * otherwise it will track the number of visits in the Local Storage
-   * @returns {boolean} true if the visitsToDisplayPrompt is reached
-   */
-  const hasMinimumVisits = () => {
-    if (Permission.askedAlready()) {
-      return true
-    }
-
-    const visits = Storage.totalVisits() + 1
-    Storage.setTotalVisits(visits)
-
-    return visits >= Options.visitsToDisplayPrompt
-  }
-
-  const drawHtmlControls = () => {
-    Logger.info('Drawing controls')
-
-    DialogControl.draw()
-    SettingsControl.draw()
-  }
-
-  const askPermissionsDirectly = async () => {
-    if (Permission.askedAlready()) {
-      // if we already have asked for permissions, we don't ask again
-      return true
-    }
-
-    await Permission.askIfNotDenied()
-    if (Permission.isGranted()) {
-      Logger.info('User has granted permissions')
-
-      const userId = Storage.userId()
-      await ServiceInstaller.installIfMissing()
-      await Registration.register(userId, true)
-    }
-  }
-
-  const checkInstallation = async () => {
-    Logger.info('Checking Service Worker installation')
-
-    await ServiceInstaller.removeOldSubscription()
-    await ServiceInstaller.installIfMissing()
-  }
-
-  const checkRegistration = async () => {
-    Logger.info('Checking registration')
-
-    await Registration.check(Storage.userId(), Storage.optedOut())
-  }
-
-  return {
-    start
-  }
-})()
-
-export default PerfectyPush
-
-window.addEventListener('load', () => {
-  PerfectyPush.start(window.PerfectyPushOptions)
-})
+if (typeof window !== 'undefined' && window.BWPNOptions) {
+  const run = () => start(window, window.BWPNOptions).catch((e) => window.console.error('[BWPN]', e))
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run)
+  else run()
+}

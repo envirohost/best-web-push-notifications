@@ -37,7 +37,7 @@ Lower level: `BWPN_Lib_Payload::build()`,
 | `bwpn_send_capability` | `string $cap` | `publish_posts`: who may send |
 | `bwpn_sender` | `callable $sender` | Replace the transport (see below) |
 | `bwpn_time_budget` | `int $seconds` | 60% of `max_execution_time`, max 60 |
-| `bwpn_allowed_push_hosts` | `string[] $hosts` | FCM, Mozilla, WNS, Apple; `*.` prefix allowed |
+| `bwpn_allowed_push_hosts` | `string[] $hosts` | FCM (incl. Chromium `jmt17.google.com`), Mozilla, WNS, Apple; `*.` prefix allowed |
 | `bwpn_allow_push_port` | `bool $allow, int $port` | `false`: only port 443 |
 | `bwpn_global_rate_limit` | `int $per_minute` | 600 subscribe calls per minute site-wide |
 | `bwpn_client_ip` | `string $ip, string $remote_addr` | Resolved client IP |

@@ -146,6 +146,8 @@ class BWPN_Service_Worker {
 			exit;
 		}
 		echo '/* Best Web Push Notifications ' . esc_html( BWPN_VERSION ) . " */\n";
+		// The worker needs the REST URL to report rotated subscriptions (pushsubscriptionchange).
+		echo 'self.BWPN_API = ' . wp_json_encode( BWPN_Public::rest_base(), JSON_UNESCAPED_SLASHES | JSON_HEX_TAG ) . ";\n";
 		readfile( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_readfile -- static asset.
 		exit;
 	}

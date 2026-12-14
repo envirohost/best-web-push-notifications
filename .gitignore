@@ -6,3 +6,4 @@ sdk/node_modules/
 /dist/
 *.zip
 .idea
+sdk/coverage/

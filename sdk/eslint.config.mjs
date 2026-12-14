@@ -1,34 +1,20 @@
-import jest from "eslint-plugin-jest";
-import globals from "globals";
-import babelParser from "@babel/eslint-parser";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import js from "@eslint/js";
-import { FlatCompat } from "@eslint/eslintrc";
+import js from '@eslint/js'
+import jest from 'eslint-plugin-jest'
+import globals from 'globals'
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const compat = new FlatCompat({
-  baseDirectory: __dirname,
-  recommendedConfig: js.configs.recommended,
-  allConfig: js.configs.all
-});
-
-export default [{
-  ignores: ["dist/*"],
-}, ...compat.extends("plugin:jest/recommended", "plugin:jest/style"), {
-  plugins: {
-    jest,
+export default [
+  js.configs.recommended,
+  {
+    files: ['src/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'module',
+      globals: { ...globals.browser, ...globals.serviceworker }
+    }
   },
-
-  languageOptions: {
-    globals: {
-      ...globals.browser,
-      ...jest.environments.globals.globals,
-    },
-
-    parser: babelParser,
-  },
-
-  rules: {},
-}];
+  {
+    files: ['src/**/*.test.js'],
+    ...jest.configs['flat/recommended'],
+    languageOptions: { globals: { ...globals.jest, ...globals.browser, ...globals.node } }
+  }
+]
