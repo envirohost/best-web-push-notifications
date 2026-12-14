@@ -60,9 +60,7 @@ class BWPN_Lib_Push_Server {
 		self::$sender = is_callable( $sender ) ? $sender : null;
 	}
 
-	/* ---------------------------------------------------------------------
-	 * Scheduling
-	 * ------------------------------------------------------------------- */
+	// Scheduling.
 
 	/**
 	 * Creates a broadcast job and schedules it.
@@ -162,9 +160,7 @@ class BWPN_Lib_Push_Server {
 		return $ids;
 	}
 
-	/* ---------------------------------------------------------------------
-	 * Execution
-	 * ------------------------------------------------------------------- */
+	// Execution.
 
 	/**
 	 * Runs a job for up to the time budget. Hooked to the cron event.
@@ -219,7 +215,7 @@ class BWPN_Lib_Push_Server {
 				$cursor  = (int) end( $subscribers )->id;
 				BWPN_Lib_Db::add_progress( $id, $cursor, $summary['ok'], $summary['failed'], $summary['expired'] );
 
-				if ( $summary['auth'] > 0 && $summary['auth'] === count( $subscribers ) ) {
+				if ( $summary['auth'] > 0 && count( $subscribers ) === $summary['auth'] ) {
 					// Every push service rejected our credentials: stop, keep the subscribers.
 					$message = 'Push services rejected the VAPID credentials (401/403). Check the VAPID keys and subject; no subscribers were removed.';
 					BWPN_Lib_Log::error( "Job $id: $message" );
@@ -298,7 +294,7 @@ class BWPN_Lib_Push_Server {
 	/**
 	 * Updates subscribers from the results of one batch.
 	 *
-	 * @param object[]              $subscribers Batch.
+	 * @param object[]                  $subscribers Batch.
 	 * @param array<int|string, string> $results Subscriber id => result.
 	 * @return array{ok: int, failed: int, expired: int, auth: int}
 	 */
@@ -331,9 +327,7 @@ class BWPN_Lib_Push_Server {
 		);
 	}
 
-	/* ---------------------------------------------------------------------
-	 * Direct sends (welcome message, single user, test)
-	 * ------------------------------------------------------------------- */
+	// Direct sends (welcome message, single user, test).
 
 	/**
 	 * Sends a payload immediately to the given subscribers (small sets only).
@@ -375,9 +369,7 @@ class BWPN_Lib_Push_Server {
 		return self::send_now( BWPN_Lib_Db::get_subscribers_by_wp_user( (int) $wp_user_id ), $payload );
 	}
 
-	/* ---------------------------------------------------------------------
-	 * Web Push transport
-	 * ------------------------------------------------------------------- */
+	// Web Push transport.
 
 	/**
 	 * The active sender.

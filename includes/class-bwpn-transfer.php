@@ -64,12 +64,13 @@ class BWPN_Transfer {
 		$after = 0;
 		do {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- streamed export.
-			$rows = (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE id > %d ORDER BY id ASC LIMIT 1000', BWPN_Lib_Db::subscribers_table(), $after ) );
+			$rows  = (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE id > %d ORDER BY id ASC LIMIT 1000', BWPN_Lib_Db::subscribers_table(), $after ) );
+			$found = count( $rows );
 			foreach ( $rows as $row ) {
 				$after = (int) $row->id;
 				yield $row;
 			}
-		} while ( count( $rows ) === 1000 );
+		} while ( 1000 === $found );
 	}
 
 	/**
@@ -164,13 +165,13 @@ class BWPN_Transfer {
 	/**
 	 * Restores a key pair.
 	 *
-	 * @param string $public    Public key.
-	 * @param string $private   Private key.
+	 * @param string $public_key  Public key.
+	 * @param string $private_key Private key.
 	 * @param bool   $overwrite Replace different existing keys.
 	 * @return string|WP_Error "unchanged", "restored".
 	 */
-	public static function restore_keys( $public, $private, $overwrite ) {
-		if ( BWPN_Settings::public_key() === $public && BWPN_Settings::private_key() === $private ) {
+	public static function restore_keys( $public_key, $private_key, $overwrite ) {
+		if ( BWPN_Settings::public_key() === $public_key && BWPN_Settings::private_key() === $private_key ) {
 			return 'unchanged';
 		}
 		if ( BWPN_Settings::keys_from_constants() ) {
@@ -179,11 +180,11 @@ class BWPN_Transfer {
 		if ( BWPN_Settings::has_keys() && ! $overwrite ) {
 			return new WP_Error( 'bwpn_keys_differ', __( 'The backup has different VAPID keys. Choose "replace keys" to restore them; subscribers made with the current keys will stop working.', 'best-web-push-notifications' ) );
 		}
-		$valid = BWPN_External_Webpush::validate_keys( $public, $private );
+		$valid = BWPN_External_Webpush::validate_keys( $public_key, $private_key );
 		if ( is_wp_error( $valid ) ) {
 			return $valid;
 		}
-		BWPN_Settings::set_keys( $public, $private );
+		BWPN_Settings::set_keys( $public_key, $private_key );
 		return 'restored';
 	}
 

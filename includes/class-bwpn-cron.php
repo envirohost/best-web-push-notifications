@@ -30,7 +30,7 @@ class BWPN_Cron {
 	 */
 	public static function register_hooks() {
 		add_filter( 'cron_schedules', array( __CLASS__, 'add_schedule' ) ); // phpcs:ignore WordPress.WP.CronInterval.ChangeDetected -- 5 minutes is intentional.
-		add_action( self::JOB_HOOK, array( 'BWPN_Lib_Push_Server', 'execute_job' ), 10, 1 );
+		add_action( self::JOB_HOOK, array( __CLASS__, 'run_job' ), 10, 1 );
 		add_action( self::WATCHDOG_HOOK, array( __CLASS__, 'run_watchdog' ) );
 		add_action( self::DAILY_HOOK, array( __CLASS__, 'run_daily' ) );
 	}
@@ -94,6 +94,15 @@ class BWPN_Cron {
 	 */
 	public static function unschedule_job( $notification_id ) {
 		wp_clear_scheduled_hook( self::JOB_HOOK, array( (int) $notification_id ) );
+	}
+
+	/**
+	 * Job event callback.
+	 *
+	 * @param int $notification_id Job id.
+	 */
+	public static function run_job( $notification_id ) {
+		BWPN_Lib_Push_Server::execute_job( (int) $notification_id );
 	}
 
 	/**

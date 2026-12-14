@@ -211,9 +211,7 @@ class BWPN_Settings {
 		return (string) $scope;
 	}
 
-	/* ---------------------------------------------------------------------
-	 * VAPID keys
-	 * ------------------------------------------------------------------- */
+	// VAPID keys.
 
 	/**
 	 * Whether the keys are pinned in wp-config.php.

@@ -35,9 +35,7 @@ class BWPN_Admin {
 		}
 	}
 
-	/* ---------------------------------------------------------------------
-	 * Menu and assets
-	 * ------------------------------------------------------------------- */
+	// Menu and assets.
 
 	/**
 	 * Adds the menu.
@@ -71,10 +69,8 @@ class BWPN_Admin {
 
 	/**
 	 * Enqueues admin assets on our pages.
-	 *
-	 * @param string $hook Hook suffix.
 	 */
-	public function enqueue( $hook ) {
+	public function enqueue() {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- routing only.
 		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
 		if ( 0 !== strpos( $page, 'bwpn' ) ) {
@@ -88,9 +84,7 @@ class BWPN_Admin {
 		wp_set_script_translations( 'bwpn-admin', 'best-web-push-notifications', BWPN_PATH . 'languages' );
 	}
 
-	/* ---------------------------------------------------------------------
-	 * Helpers
-	 * ------------------------------------------------------------------- */
+	// Helpers.
 
 	/**
 	 * Verifies capability and nonce for a handler.
@@ -111,6 +105,7 @@ class BWPN_Admin {
 	 * @param string $page    Page slug.
 	 * @param string $message Message.
 	 * @param string $type    success|error|warning.
+	 * @return never
 	 */
 	private function back( $page, $message, $type = 'success' ) {
 		set_transient(
@@ -155,7 +150,7 @@ class BWPN_Admin {
 	 */
 	private function posted_ids() {
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified by the caller.
-		$ids = isset( $_POST['ids'] ) ? (array) wp_unslash( $_POST['ids'] ) : array();
+		$ids = isset( $_POST['ids'] ) ? array_map( 'absint', (array) wp_unslash( $_POST['ids'] ) ) : array();
 		return array_values( array_filter( array_map( 'absint', $ids ) ) );
 	}
 
@@ -175,9 +170,7 @@ class BWPN_Admin {
 		return '';
 	}
 
-	/* ---------------------------------------------------------------------
-	 * Dashboard
-	 * ------------------------------------------------------------------- */
+	// Dashboard.
 
 	/**
 	 * Dashboard page.
@@ -188,8 +181,8 @@ class BWPN_Admin {
 		$jobs  = BWPN_Lib_Db::get_jobs_stats();
 		$tiles = array(
 			__( 'Subscribers', 'best-web-push-notifications' ) => BWPN_Lib_Db::count_subscribers(),
-			__( 'Delivered', 'best-web-push-notifications' )   => $stats['succeeded'],
-			__( 'Failed', 'best-web-push-notifications' )      => $stats['failed'],
+			__( 'Delivered', 'best-web-push-notifications' ) => $stats['succeeded'],
+			__( 'Failed', 'best-web-push-notifications' ) => $stats['failed'],
 			__( 'Expired and removed', 'best-web-push-notifications' ) => $stats['expired'],
 			__( 'Scheduled or sending', 'best-web-push-notifications' ) => $jobs[ BWPN_Lib_Db::STATUS_SCHEDULED ] + $jobs[ BWPN_Lib_Db::STATUS_RUNNING ],
 		);
@@ -222,9 +215,7 @@ class BWPN_Admin {
 		echo '</div>';
 	}
 
-	/* ---------------------------------------------------------------------
-	 * Send
-	 * ------------------------------------------------------------------- */
+	// Send.
 
 	/**
 	 * Send page.
@@ -317,9 +308,7 @@ class BWPN_Admin {
 		);
 	}
 
-	/* ---------------------------------------------------------------------
-	 * Notifications and subscribers
-	 * ------------------------------------------------------------------- */
+	// Notifications and subscribers.
 
 	/**
 	 * Notifications page.
@@ -383,14 +372,12 @@ class BWPN_Admin {
 		$this->back( 'bwpn-subscribers', sprintf( _n( '%d subscriber deleted.', '%d subscribers deleted.', $count, 'best-web-push-notifications' ), $count ) );
 	}
 
-	/* ---------------------------------------------------------------------
-	 * Settings
-	 * ------------------------------------------------------------------- */
+	// Settings.
 
 	/**
 	 * Settings schema: section => [ key => [ type, label, description ] ].
 	 *
-	 * @return array<string, array{title: string, fields: array<string, array<string, mixed>>}>
+	 * @return array<string, array{title: string, fields: array<string, array<int, mixed>>}>
 	 */
 	private function schema() {
 		return array(
@@ -443,8 +430,8 @@ class BWPN_Admin {
 						'select',
 						__( 'Client IP source', 'best-web-push-notifications' ),
 						array(
-							'none'       => __( 'Direct connection (REMOTE_ADDR)', 'best-web-push-notifications' ),
-							'cloudflare' => __( 'Cloudflare (CF-Connecting-IP from Cloudflare IPs only)', 'best-web-push-notifications' ),
+							'none'            => __( 'Direct connection (REMOTE_ADDR)', 'best-web-push-notifications' ),
+							'cloudflare'      => __( 'Cloudflare (CF-Connecting-IP from Cloudflare IPs only)', 'best-web-push-notifications' ),
 							'x-forwarded-for' => __( 'X-Forwarded-For (only behind your own reverse proxy; spoofable otherwise)', 'best-web-push-notifications' ),
 						),
 					),
@@ -560,9 +547,9 @@ class BWPN_Admin {
 	/**
 	 * Renders one field row.
 	 *
-	 * @param string              $key   Setting key.
-	 * @param array<int, mixed>   $field Field definition.
-	 * @param mixed               $value Current value.
+	 * @param string            $key   Setting key.
+	 * @param array<int, mixed> $field Field definition.
+	 * @param mixed             $value Current value.
 	 */
 	private function render_field( $key, array $field, $value ) {
 		$id   = 'bwpn-' . str_replace( '_', '-', $key );
@@ -599,9 +586,7 @@ class BWPN_Admin {
 		echo '</td></tr>';
 	}
 
-	/* ---------------------------------------------------------------------
-	 * Tools
-	 * ------------------------------------------------------------------- */
+	// Tools.
 
 	/**
 	 * Tools page: backup, import, Perfecty migration, keys, test send.
@@ -799,9 +784,7 @@ class BWPN_Admin {
 		$this->back( 'bwpn-tools', sprintf( __( 'Test sent: %1$d delivered, %2$d failed.', 'best-web-push-notifications' ), $result['ok'], $result['failed'] + $result['expired'] ), $result['ok'] > 0 ? 'success' : 'error' );
 	}
 
-	/* ---------------------------------------------------------------------
-	 * Logs
-	 * ------------------------------------------------------------------- */
+	// Logs.
 
 	/**
 	 * Logs page.

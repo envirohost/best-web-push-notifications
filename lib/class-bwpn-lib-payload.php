@@ -93,12 +93,14 @@ class BWPN_Lib_Payload {
 		if ( false === $json ) {
 			return new WP_Error( 'bwpn_payload_encoding', 'The notification could not be encoded as JSON' );
 		}
-		$body = isset( $payload['body'] ) ? (string) $payload['body'] : '';
-		while ( strlen( $json ) > self::MAX_BYTES && mb_strlen( $body ) > 10 ) {
-			$excess          = strlen( $json ) - self::MAX_BYTES;
+		$body   = isset( $payload['body'] ) ? (string) $payload['body'] : '';
+		$length = strlen( $json );
+		while ( $length > self::MAX_BYTES && mb_strlen( $body ) > 10 ) {
+			$excess          = $length - self::MAX_BYTES;
 			$body            = self::truncate( $body, max( 10, mb_strlen( $body ) - max( 10, (int) ceil( $excess / 2 ) ) - 1 ) );
 			$payload['body'] = $body;
 			$json            = (string) wp_json_encode( $payload, $flags );
+			$length          = strlen( $json );
 		}
 		if ( strlen( $json ) > self::MAX_BYTES ) {
 			return new WP_Error( 'bwpn_payload_too_large', 'The notification is too large. Shorten the title or use shorter URLs.' );

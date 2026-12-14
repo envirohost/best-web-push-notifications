@@ -6,8 +6,7 @@
  * Perfecty Push Notifications by Rowinson Gallego (Perfecty).
  *
  * @package           BWPN
- * @copyright         2020-2025 Rowinson Gallego (Perfecty Push Notifications)
- * @copyright         2026 Best Web Push Notifications contributors
+ * @copyright         2020-2025 Rowinson Gallego (Perfecty Push Notifications), 2026 Best Web Push Notifications contributors
  * @license           GPL-2.0-or-later
  *
  * @wordpress-plugin

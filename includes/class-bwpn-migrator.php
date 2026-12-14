@@ -32,7 +32,14 @@ class BWPN_Migrator {
 	 * Registers hooks.
 	 */
 	public static function register_hooks() {
-		add_action( self::CRON_HOOK, array( __CLASS__, 'continue_import' ) );
+		add_action( self::CRON_HOOK, array( __CLASS__, 'run_event' ) );
+	}
+
+	/**
+	 * Cron callback: continues a large import.
+	 */
+	public static function run_event() {
+		self::continue_import();
 	}
 
 	/**
@@ -200,7 +207,7 @@ class BWPN_Migrator {
 			}
 		}
 		// Keep Perfecty's scope so our worker replaces its registration in place.
-		$scope                            = ! empty( $options['service_worker_scope'] ) ? (string) $options['service_worker_scope'] : '/perfecty/push';
+		$scope                           = ! empty( $options['service_worker_scope'] ) ? (string) $options['service_worker_scope'] : '/perfecty/push';
 		$updates['service_worker_scope'] = sanitize_text_field( $scope );
 		if ( ! empty( $options['server_url'] ) && false === strpos( (string) $options['server_url'], '/perfecty' ) ) {
 			$updates['server_url'] = esc_url_raw( (string) $options['server_url'] );

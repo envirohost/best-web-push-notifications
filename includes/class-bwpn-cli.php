@@ -122,7 +122,7 @@ class BWPN_CLI {
 	 * @param array<int, string>    $args  Positional.
 	 * @param array<string, string> $assoc Flags.
 	 */
-	public function process( $args, $assoc ) {
+	public function process( $args, $assoc ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- WP-CLI signature.
 		$ids = ! empty( $args ) ? array_map( 'intval', $args ) : BWPN_Lib_Db::get_jobs_to_resume( BWPN_Lib_Push_Server::STALE_AFTER );
 		if ( empty( $ids ) ) {
 			WP_CLI::log( 'No jobs to process.' );

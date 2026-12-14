@@ -1,0 +1,74 @@
+<?xml version="1.0"?>
+<ruleset name="Best Web Push Notifications">
+	<description>WordPress Coding Standards for the plugin.</description>
+
+	<file>best-web-push-notifications.php</file>
+	<file>uninstall.php</file>
+	<file>admin</file>
+	<file>external</file>
+	<file>includes</file>
+	<file>integration</file>
+	<file>lib</file>
+	<file>public</file>
+	<exclude-pattern>*/vendor/*</exclude-pattern>
+	<exclude-pattern>*/vendor-prefixed/*</exclude-pattern>
+	<exclude-pattern>*/sdk/*</exclude-pattern>
+	<exclude-pattern>/node_modules/*</exclude-pattern>
+	<exclude-pattern>*/tests/*</exclude-pattern>
+	<exclude-pattern>*/public/js/*</exclude-pattern>
+	<exclude-pattern>*/admin/js/*</exclude-pattern>
+	<exclude-pattern>*/bin/*</exclude-pattern>
+	<exclude-pattern>*/index.php</exclude-pattern>
+
+	<arg name="extensions" value="php"/>
+	<arg name="colors"/>
+	<arg value="sp"/>
+
+	<config name="minimum_wp_version" value="6.6"/>
+	<config name="testVersion" value="8.2-"/>
+
+	<rule ref="WordPress"/>
+	<rule ref="PHPCompatibilityWP"/>
+
+	<rule ref="WordPress.WP.I18n">
+		<properties>
+			<property name="text_domain" type="array">
+				<element value="best-web-push-notifications"/>
+			</property>
+		</properties>
+	</rule>
+	<rule ref="WordPress.NamingConventions.PrefixAllGlobals">
+		<properties>
+			<property name="prefixes" type="array">
+				<element value="bwpn"/>
+				<element value="BWPN"/>
+			</property>
+		</properties>
+	</rule>
+	<rule ref="WordPress.WP.Capabilities">
+		<properties>
+			<property name="custom_capabilities" type="array">
+				<element value="bwpn_send_notifications"/>
+				<element value="bwpn_manage"/>
+			</property>
+		</properties>
+	</rule>
+	<!-- Small related classes are grouped: the list tables, and the PSR HTTP adapter. -->
+	<rule ref="Generic.Files.OneObjectStructurePerFile">
+		<exclude-pattern>*/admin/class-bwpn-admin-tables.php</exclude-pattern>
+		<exclude-pattern>*/external/class-bwpn-http.php</exclude-pattern>
+	</rule>
+	<rule ref="Universal.Files.SeparateFunctionsFromOO">
+		<exclude-pattern>*/admin/class-bwpn-admin-tables.php</exclude-pattern>
+	</rule>
+	<!-- The watchdog runs every 5 minutes on purpose (stuck-job recovery). -->
+	<rule ref="WordPress.WP.CronInterval">
+		<exclude-pattern>*/includes/class-bwpn-cron.php</exclude-pattern>
+	</rule>
+	<!-- Class files are named class-bwpn-*.php; WordPress convention. -->
+	<rule ref="WordPress.Files.FileName">
+		<properties>
+			<property name="strict_class_file_names" value="false"/>
+		</properties>
+	</rule>
+</ruleset>

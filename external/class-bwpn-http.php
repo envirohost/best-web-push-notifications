@@ -131,7 +131,7 @@ final class BWPN_Http {
 	/**
 	 * Converts a transport result to a PSR-7 response.
 	 *
-	 * @param Psr17Factory                                                  $factory Factory.
+	 * @param Psr17Factory                                                     $factory Factory.
 	 * @param array{status: int, headers: array<string, string>, body: string} $result Result.
 	 * @return ResponseInterface
 	 */

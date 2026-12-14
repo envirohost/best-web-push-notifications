@@ -28,9 +28,7 @@ class BWPN_Lib_Db {
 	private const SUBSCRIBER_FIELDS   = array( 'id', 'uuid', 'wp_user_id', 'endpoint', 'endpoint_hash', 'key_p256dh', 'key_auth', 'content_encoding', 'source', 'failure_count', 'created_at', 'updated_at', 'last_success_at' );
 	private const NOTIFICATION_FIELDS = array( 'id', 'payload', 'source', 'post_id', 'status', 'total', 'succeeded', 'failed', 'expired', 'last_cursor', 'batch_size', 'is_taken', 'taken_at', 'attempts', 'last_error', 'created_at', 'scheduled_at', 'last_execution_at', 'finished_at' );
 
-	/* ---------------------------------------------------------------------
-	 * Schema
-	 * ------------------------------------------------------------------- */
+	// Schema.
 
 	/**
 	 * Subscribers table name.
@@ -195,9 +193,7 @@ class BWPN_Lib_Db {
 		return array_values( array_unique( array_filter( array_map( 'absint', $ids ) ) ) );
 	}
 
-	/* ---------------------------------------------------------------------
-	 * Subscribers
-	 * ------------------------------------------------------------------- */
+	// Subscribers.
 
 	/**
 	 * Inserts a subscriber. Returns the new id, or false (also when the
@@ -208,7 +204,7 @@ class BWPN_Lib_Db {
 	 */
 	public static function create_subscriber( array $data ) {
 		global $wpdb;
-		$row = array(
+		$row      = array(
 			'uuid'             => ! empty( $data['uuid'] ) ? (string) $data['uuid'] : wp_generate_uuid4(),
 			'wp_user_id'       => ! empty( $data['wp_user_id'] ) ? (int) $data['wp_user_id'] : null,
 			'endpoint'         => (string) $data['endpoint'],
@@ -339,7 +335,7 @@ class BWPN_Lib_Db {
 		$order_by = in_array( $order_by, self::SUBSCRIBER_FIELDS, true ) ? $order_by : 'created_at';
 		$order    = 'asc' === strtolower( (string) $order ) ? 'ASC' : 'DESC';
 		$sql      = "SELECT * FROM %i ORDER BY %i $order, id $order LIMIT %d OFFSET %d";
-		return (array) $wpdb->get_results( $wpdb->prepare( $sql, self::subscribers_table(), $order_by, (int) $size, (int) $offset ), $output ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $order is ASC or DESC.
+		return (array) $wpdb->get_results( $wpdb->prepare( $sql, self::subscribers_table(), $order_by, (int) $size, (int) $offset ), $output ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared -- $order is ASC or DESC.
 	}
 
 	/**
@@ -393,7 +389,7 @@ class BWPN_Lib_Db {
 	 */
 	public static function count_subscribers_by_host() {
 		global $wpdb;
-		$rows = (array) $wpdb->get_results(
+		$rows   = (array) $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT SUBSTRING_INDEX(SUBSTRING_INDEX(endpoint, '/', 3), '/', -1) AS host, COUNT(*) AS total FROM %i GROUP BY host ORDER BY total DESC",
 				self::subscribers_table()
@@ -470,9 +466,7 @@ class BWPN_Lib_Db {
 		return (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE failure_count >= %d LIMIT 5000', self::subscribers_table(), max( 1, (int) $max_failures ) ) );
 	}
 
-	/* ---------------------------------------------------------------------
-	 * Notifications (jobs)
-	 * ------------------------------------------------------------------- */
+	// Notifications (jobs).
 
 	/**
 	 * Creates a job.
@@ -527,7 +521,7 @@ class BWPN_Lib_Db {
 		$order_by = in_array( $order_by, self::NOTIFICATION_FIELDS, true ) ? $order_by : 'created_at';
 		$order    = 'asc' === strtolower( (string) $order ) ? 'ASC' : 'DESC';
 		$sql      = "SELECT * FROM %i ORDER BY %i $order, id $order LIMIT %d OFFSET %d";
-		return (array) $wpdb->get_results( $wpdb->prepare( $sql, self::notifications_table(), $order_by, (int) $size, (int) $offset ), $output ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $order is ASC or DESC.
+		return (array) $wpdb->get_results( $wpdb->prepare( $sql, self::notifications_table(), $order_by, (int) $size, (int) $offset ), $output ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared -- $order is ASC or DESC.
 	}
 
 	/**
@@ -775,9 +769,7 @@ class BWPN_Lib_Db {
 		return $result;
 	}
 
-	/* ---------------------------------------------------------------------
-	 * Logs
-	 * ------------------------------------------------------------------- */
+	// Logs.
 
 	/**
 	 * Inserts a log entry.

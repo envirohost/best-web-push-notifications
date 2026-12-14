@@ -173,9 +173,7 @@ class BWPN_Post_Publisher {
 		);
 	}
 
-	/* ---------------------------------------------------------------------
-	 * Block editor
-	 * ------------------------------------------------------------------- */
+	// Block editor.
 
 	/**
 	 * Enqueues the document settings panel.
@@ -206,9 +204,7 @@ class BWPN_Post_Publisher {
 		);
 	}
 
-	/* ---------------------------------------------------------------------
-	 * Classic editor
-	 * ------------------------------------------------------------------- */
+	// Classic editor.
 
 	/**
 	 * Adds the meta box for screens that do not use the block editor.

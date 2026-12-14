@@ -147,7 +147,7 @@ class BWPN_Subscribers_Rest {
 	 * @return true|WP_Error
 	 */
 	private static function check_rate_limit() {
-		$ip = BWPN_Client_Ip::get();
+		$ip = BWPN_Client_IP::get();
 		if ( ! BWPN_Rate_Limiter::hit( 'subscribe', $ip, BWPN_Settings::int( 'rate_limit_per_ip' ), MINUTE_IN_SECONDS )
 			|| ! BWPN_Rate_Limiter::hit( 'subscribe', 'global', (int) apply_filters( 'bwpn_global_rate_limit', self::GLOBAL_LIMIT ), MINUTE_IN_SECONDS ) ) {
 			return new WP_Error(
