@@ -84,7 +84,6 @@ final class BWPN_Plugin {
 	public function run() {
 		BWPN_Lib_Log::bootstrap();
 
-		add_action( 'init', array( $this, 'load_textdomain' ) );
 		add_filter( 'map_meta_cap', array( __CLASS__, 'map_meta_cap' ), 10, 2 );
 		add_action( 'plugins_loaded', array( 'BWPN_Upgrader', 'maybe_upgrade' ) );
 
@@ -127,13 +126,5 @@ final class BWPN_Plugin {
 			return array( 'manage_options' );
 		}
 		return $caps;
-	}
-
-	/**
-	 * Loads translations. Runs on `init`, never earlier, so WordPress 6.7+
-	 * does not raise the `_load_textdomain_just_in_time` notice.
-	 */
-	public function load_textdomain() {
-		load_plugin_textdomain( 'best-web-push-notifications', false, dirname( BWPN_BASENAME ) . '/languages/' );
 	}
 }

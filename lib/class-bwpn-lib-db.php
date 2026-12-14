@@ -170,15 +170,6 @@ class BWPN_Lib_Db {
 		}
 	}
 
-	/**
-	 * Builds "%d,%d,..." for an IN clause.
-	 *
-	 * @param int[] $ids Ids.
-	 * @return string
-	 */
-	private static function int_placeholders( array $ids ) {
-		return implode( ',', array_fill( 0, count( $ids ), '%d' ) );
-	}
 
 	/**
 	 * Cleans an id list.
@@ -305,8 +296,7 @@ class BWPN_Lib_Db {
 		if ( empty( $ids ) ) {
 			return 0;
 		}
-		$sql = 'DELETE FROM %i WHERE id IN (' . self::int_placeholders( $ids ) . ')';
-		return (int) $wpdb->query( $wpdb->prepare( $sql, array_merge( array( self::subscribers_table() ), $ids ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- placeholders built above.
+		return (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE id IN (' . implode( ',', array_fill( 0, count( $ids ), '%d' ) ) . ')', array_merge( array( self::subscribers_table() ), $ids ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- one %d placeholder per id.
 	}
 
 	/**
@@ -334,8 +324,10 @@ class BWPN_Lib_Db {
 		global $wpdb;
 		$order_by = in_array( $order_by, self::SUBSCRIBER_FIELDS, true ) ? $order_by : 'created_at';
 		$order    = 'asc' === strtolower( (string) $order ) ? 'ASC' : 'DESC';
-		$sql      = "SELECT * FROM %i ORDER BY %i $order, id $order LIMIT %d OFFSET %d";
-		return (array) $wpdb->get_results( $wpdb->prepare( $sql, self::subscribers_table(), $order_by, (int) $size, (int) $offset ), $output ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared -- $order is ASC or DESC.
+		if ( 'ASC' === $order ) {
+			return (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY %i ASC, id ASC LIMIT %d OFFSET %d', self::subscribers_table(), $order_by, (int) $size, (int) $offset ), $output );
+		}
+		return (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY %i DESC, id DESC LIMIT %d OFFSET %d', self::subscribers_table(), $order_by, (int) $size, (int) $offset ), $output );
 	}
 
 	/**
@@ -436,8 +428,7 @@ class BWPN_Lib_Db {
 		global $wpdb;
 		$ids = self::clean_ids( $ids );
 		foreach ( array_chunk( $ids, 500 ) as $chunk ) {
-			$sql = 'UPDATE %i SET failure_count = 0, last_success_at = %s WHERE id IN (' . self::int_placeholders( $chunk ) . ')';
-			$wpdb->query( $wpdb->prepare( $sql, array_merge( array( self::subscribers_table(), self::now() ), $chunk ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- placeholders built above.
+			$wpdb->query( $wpdb->prepare( 'UPDATE %i SET failure_count = 0, last_success_at = %s WHERE id IN (' . implode( ',', array_fill( 0, count( $chunk ), '%d' ) ) . ')', array_merge( array( self::subscribers_table(), self::now() ), $chunk ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- one %d placeholder per id.
 		}
 	}
 
@@ -450,8 +441,7 @@ class BWPN_Lib_Db {
 		global $wpdb;
 		$ids = self::clean_ids( $ids );
 		foreach ( array_chunk( $ids, 500 ) as $chunk ) {
-			$sql = 'UPDATE %i SET failure_count = LEAST(failure_count + 1, 65000) WHERE id IN (' . self::int_placeholders( $chunk ) . ')';
-			$wpdb->query( $wpdb->prepare( $sql, array_merge( array( self::subscribers_table() ), $chunk ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- placeholders built above.
+			$wpdb->query( $wpdb->prepare( 'UPDATE %i SET failure_count = LEAST(failure_count + 1, 65000) WHERE id IN (' . implode( ',', array_fill( 0, count( $chunk ), '%d' ) ) . ')', array_merge( array( self::subscribers_table() ), $chunk ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- one %d placeholder per id.
 		}
 	}
 
@@ -520,8 +510,10 @@ class BWPN_Lib_Db {
 		global $wpdb;
 		$order_by = in_array( $order_by, self::NOTIFICATION_FIELDS, true ) ? $order_by : 'created_at';
 		$order    = 'asc' === strtolower( (string) $order ) ? 'ASC' : 'DESC';
-		$sql      = "SELECT * FROM %i ORDER BY %i $order, id $order LIMIT %d OFFSET %d";
-		return (array) $wpdb->get_results( $wpdb->prepare( $sql, self::notifications_table(), $order_by, (int) $size, (int) $offset ), $output ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared -- $order is ASC or DESC.
+		if ( 'ASC' === $order ) {
+			return (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY %i ASC, id ASC LIMIT %d OFFSET %d', self::notifications_table(), $order_by, (int) $size, (int) $offset ), $output );
+		}
+		return (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY %i DESC, id DESC LIMIT %d OFFSET %d', self::notifications_table(), $order_by, (int) $size, (int) $offset ), $output );
 	}
 
 	/**
@@ -700,8 +692,7 @@ class BWPN_Lib_Db {
 		foreach ( $ids as $id ) {
 			BWPN_Cron::unschedule_job( $id );
 		}
-		$sql = 'DELETE FROM %i WHERE id IN (' . self::int_placeholders( $ids ) . ')';
-		return (int) $wpdb->query( $wpdb->prepare( $sql, array_merge( array( self::notifications_table() ), $ids ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- placeholders built above.
+		return (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE id IN (' . implode( ',', array_fill( 0, count( $ids ), '%d' ) ) . ')', array_merge( array( self::notifications_table() ), $ids ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- one %d placeholder per id.
 	}
 
 	/**

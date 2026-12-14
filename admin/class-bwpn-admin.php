@@ -26,6 +26,7 @@ class BWPN_Admin {
 	public function register_hooks() {
 		add_action( 'admin_menu', array( $this, 'menu' ) );
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
+		add_action( 'admin_init', array( $this, 'privacy_policy' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue' ) );
 		add_action( 'admin_notices', array( 'BWPN_Notices', 'render' ) );
 		add_filter( 'plugin_action_links_' . BWPN_BASENAME, array( $this, 'action_links' ) );
@@ -54,6 +55,17 @@ class BWPN_Admin {
 		foreach ( $pages as $page ) {
 			add_submenu_page( self::SLUG, $page[1], $page[1], $page[2], $page[0], array( $this, $page[3] ) );
 		}
+	}
+
+	/**
+	 * Suggested privacy policy text (Settings > Privacy).
+	 */
+	public function privacy_policy() {
+		if ( ! function_exists( 'wp_add_privacy_policy_content' ) ) {
+			return;
+		}
+		$text = '<p>' . esc_html__( 'When you allow notifications, your browser gives this site a push subscription: an address at your browser\'s push service (for example Google, Mozilla, Apple or Microsoft) and encryption keys. We store it, with the date and, if you are logged in, your user account, to send you notifications. Notifications are encrypted and delivered through your browser\'s push service. You can unsubscribe at any time with the bell icon or in your browser settings; the subscription is then deleted.', 'best-web-push-notifications' ) . '</p>';
+		wp_add_privacy_policy_content( __( 'Best Web Push Notifications', 'best-web-push-notifications' ), wp_kses_post( $text ) );
 	}
 
 	/**
