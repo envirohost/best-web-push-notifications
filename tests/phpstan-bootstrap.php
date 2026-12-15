@@ -5,8 +5,8 @@
  * @package BWPN
  */
 
-define( 'BWPN_VERSION', '2.0.0' );
-define( 'BWPN_DB_VERSION', 1 );
+define( 'BWPN_VERSION', '2.1.0' );
+define( 'BWPN_DB_VERSION', 2 );
 define( 'BWPN_FILE', __DIR__ . '/../best-web-push-notifications.php' );
 define( 'BWPN_PATH', dirname( __DIR__ ) . '/' );
 define( 'BWPN_URL', 'https://example.org/wp-content/plugins/best-web-push-notifications/' );

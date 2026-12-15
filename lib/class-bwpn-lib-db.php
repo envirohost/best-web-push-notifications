@@ -25,8 +25,8 @@ class BWPN_Lib_Db {
 	public const STATUS_FAILED    = 'failed';
 	public const STATUS_COMPLETED = 'completed';
 
-	private const SUBSCRIBER_FIELDS   = array( 'id', 'uuid', 'wp_user_id', 'endpoint', 'endpoint_hash', 'key_p256dh', 'key_auth', 'content_encoding', 'source', 'failure_count', 'created_at', 'updated_at', 'last_success_at' );
-	private const NOTIFICATION_FIELDS = array( 'id', 'payload', 'source', 'post_id', 'status', 'total', 'succeeded', 'failed', 'expired', 'last_cursor', 'batch_size', 'is_taken', 'taken_at', 'attempts', 'last_error', 'created_at', 'scheduled_at', 'last_execution_at', 'finished_at' );
+	private const SUBSCRIBER_FIELDS   = array( 'id', 'uuid', 'wp_user_id', 'endpoint', 'endpoint_hash', 'key_p256dh', 'key_auth', 'content_encoding', 'lang', 'source', 'failure_count', 'created_at', 'updated_at', 'last_success_at' );
+	private const NOTIFICATION_FIELDS = array( 'id', 'payload', 'source', 'post_id', 'status', 'total', 'succeeded', 'failed', 'expired', 'clicked', 'audience', 'last_cursor', 'batch_size', 'is_taken', 'taken_at', 'attempts', 'last_error', 'created_at', 'scheduled_at', 'last_execution_at', 'finished_at' );
 
 	// Schema.
 
@@ -92,6 +92,7 @@ class BWPN_Lib_Db {
   key_p256dh varchar(128) NOT NULL,
   key_auth varchar(64) NOT NULL,
   content_encoding varchar(16) NOT NULL DEFAULT 'aes128gcm',
+  lang varchar(20) NOT NULL DEFAULT '',
   source varchar(20) NOT NULL DEFAULT 'subscribe',
   failure_count smallint(5) unsigned NOT NULL DEFAULT 0,
   created_at datetime NOT NULL,
@@ -100,7 +101,8 @@ class BWPN_Lib_Db {
   PRIMARY KEY  (id),
   UNIQUE KEY uuid (uuid),
   UNIQUE KEY endpoint_hash (endpoint_hash),
-  KEY wp_user_id (wp_user_id)
+  KEY wp_user_id (wp_user_id),
+  KEY lang (lang)
 ) $charset;"
 		);
 
@@ -115,6 +117,8 @@ class BWPN_Lib_Db {
   succeeded int(10) unsigned NOT NULL DEFAULT 0,
   failed int(10) unsigned NOT NULL DEFAULT 0,
   expired int(10) unsigned NOT NULL DEFAULT 0,
+  clicked int(10) unsigned NOT NULL DEFAULT 0,
+  audience varchar(100) NOT NULL DEFAULT '',
   last_cursor bigint(20) unsigned NOT NULL DEFAULT 0,
   batch_size int(10) unsigned NOT NULL DEFAULT 0,
   is_taken tinyint(1) NOT NULL DEFAULT 0,
@@ -203,6 +207,7 @@ class BWPN_Lib_Db {
 			'key_p256dh'       => (string) $data['p256dh'],
 			'key_auth'         => (string) $data['auth'],
 			'content_encoding' => BWPN_Subscription_Validator::encoding( $data['content_encoding'] ?? 'aes128gcm' ),
+			'lang'             => self::clean_lang( $data['lang'] ?? '' ),
 			'source'           => substr( (string) ( $data['source'] ?? 'subscribe' ), 0, 20 ),
 			'created_at'       => ! empty( $data['created_at'] ) ? (string) $data['created_at'] : self::now(),
 		);
@@ -234,6 +239,9 @@ class BWPN_Lib_Db {
 		}
 		if ( isset( $data['content_encoding'] ) ) {
 			$row['content_encoding'] = BWPN_Subscription_Validator::encoding( $data['content_encoding'] );
+		}
+		if ( isset( $data['lang'] ) && '' !== self::clean_lang( $data['lang'] ) ) {
+			$row['lang'] = self::clean_lang( $data['lang'] );
 		}
 		if ( array_key_exists( 'wp_user_id', $data ) ) {
 			$row['wp_user_id'] = ! empty( $data['wp_user_id'] ) ? (int) $data['wp_user_id'] : null;
@@ -318,16 +326,30 @@ class BWPN_Lib_Db {
 	 * @param string $order_by Column.
 	 * @param string $order    asc|desc.
 	 * @param string $output   OBJECT or ARRAY_A.
+	 * @param string $search   Search text.
 	 * @return array<int, mixed>
 	 */
-	public static function get_subscribers( $offset, $size, $order_by = 'created_at', $order = 'desc', $output = OBJECT ) {
+	public static function get_subscribers( $offset, $size, $order_by = 'created_at', $order = 'desc', $output = OBJECT, $search = '' ) {
 		global $wpdb;
 		$order_by = in_array( $order_by, self::SUBSCRIBER_FIELDS, true ) ? $order_by : 'created_at';
-		$order    = 'asc' === strtolower( (string) $order ) ? 'ASC' : 'DESC';
-		if ( 'ASC' === $order ) {
-			return (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY %i ASC, id ASC LIMIT %d OFFSET %d', self::subscribers_table(), $order_by, (int) $size, (int) $offset ), $output );
+		$q        = self::search_args( $search );
+		if ( 'asc' === strtolower( (string) $order ) ) {
+			return (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i s WHERE ( %s = '' OR s.uuid LIKE %s OR s.endpoint LIKE %s OR s.lang LIKE %s OR s.wp_user_id IN ( SELECT ID FROM %i WHERE user_login LIKE %s OR user_email LIKE %s ) ) ORDER BY %i ASC, id ASC LIMIT %d OFFSET %d", self::subscribers_table(), $q[0], $q[1], $q[2], $q[3], $q[4], $q[5], $q[6], $order_by, (int) $size, (int) $offset ), $output );
 		}
-		return (array) $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY %i DESC, id DESC LIMIT %d OFFSET %d', self::subscribers_table(), $order_by, (int) $size, (int) $offset ), $output );
+		return (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i s WHERE ( %s = '' OR s.uuid LIKE %s OR s.endpoint LIKE %s OR s.lang LIKE %s OR s.wp_user_id IN ( SELECT ID FROM %i WHERE user_login LIKE %s OR user_email LIKE %s ) ) ORDER BY %i DESC, id DESC LIMIT %d OFFSET %d", self::subscribers_table(), $q[0], $q[1], $q[2], $q[3], $q[4], $q[5], $q[6], $order_by, (int) $size, (int) $offset ), $output );
+	}
+
+	/**
+	 * Values for the search condition: uuid, endpoint, language, user login or email.
+	 *
+	 * @param string $search Search text.
+	 * @return array<int, string>
+	 */
+	private static function search_args( $search ) {
+		global $wpdb;
+		$search = trim( (string) $search );
+		$like   = '%' . $wpdb->esc_like( $search ) . '%';
+		return array( $search, $like, $like, $like, $wpdb->users, $like, $like );
 	}
 
 	/**
@@ -337,20 +359,130 @@ class BWPN_Lib_Db {
 	 * expired (and were deleted) or joined during a send shifted the window
 	 * and people were skipped or notified twice.
 	 *
-	 * @param int $after_id Last processed id.
-	 * @param int $limit    Rows.
+	 * @param int    $after_id Last processed id.
+	 * @param int    $limit    Rows.
+	 * @param string $audience Audience ('' = everyone), see clean_audience().
 	 * @return object[]
 	 */
-	public static function get_subscribers_after( $after_id, $limit ) {
+	public static function get_subscribers_after( $after_id, $limit, $audience = '' ) {
 		global $wpdb;
+		$a = self::audience_args( $audience );
 		return (array) $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT id, endpoint, key_p256dh, key_auth, content_encoding FROM %i WHERE id > %d ORDER BY id ASC LIMIT %d',
+				"SELECT s.id, s.endpoint, s.key_p256dh, s.key_auth, s.content_encoding FROM %i s WHERE s.id > %d AND ( %s = 'all' OR ( %s = 'users' AND s.wp_user_id IS NOT NULL ) OR ( %s = 'role' AND s.wp_user_id IN ( SELECT user_id FROM %i WHERE meta_key = %s AND meta_value LIKE %s ) ) OR ( %s = 'lang' AND ( s.lang = %s OR s.lang LIKE %s ) ) ) ORDER BY s.id ASC LIMIT %d",
 				self::subscribers_table(),
 				(int) $after_id,
+				$a[0],
+				$a[1],
+				$a[2],
+				$a[3],
+				$a[4],
+				$a[5],
+				$a[6],
+				$a[7],
+				$a[8],
 				max( 1, (int) $limit )
 			)
 		);
+	}
+
+	/**
+	 * Number of subscribers in an audience.
+	 *
+	 * @param string $audience Audience ('' = everyone).
+	 * @return int
+	 */
+	public static function count_audience( $audience ) {
+		global $wpdb;
+		$a = self::audience_args( $audience );
+		return (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM %i s WHERE ( %s = 'all' OR ( %s = 'users' AND s.wp_user_id IS NOT NULL ) OR ( %s = 'role' AND s.wp_user_id IN ( SELECT user_id FROM %i WHERE meta_key = %s AND meta_value LIKE %s ) ) OR ( %s = 'lang' AND ( s.lang = %s OR s.lang LIKE %s ) ) )",
+				self::subscribers_table(),
+				$a[0],
+				$a[1],
+				$a[2],
+				$a[3],
+				$a[4],
+				$a[5],
+				$a[6],
+				$a[7],
+				$a[8]
+			)
+		);
+	}
+
+	/**
+	 * Normalises an audience: '', 'users', 'role:<role>', 'lang:<code>'.
+	 *
+	 * @param string $audience Audience.
+	 * @return string
+	 */
+	public static function clean_audience( $audience ) {
+		$audience = trim( (string) $audience );
+		if ( 'users' === $audience ) {
+			return 'users';
+		}
+		if ( preg_match( '/^role:([a-z0-9_-]{1,60})$/', $audience, $m ) ) {
+			return 'role:' . $m[1];
+		}
+		if ( preg_match( '/^lang:([A-Za-z]{2,3}(?:[_-][A-Za-z0-9]{2,8})?)$/', $audience, $m ) ) {
+			return 'lang:' . strtolower( str_replace( '_', '-', $m[1] ) );
+		}
+		return '';
+	}
+
+	/**
+	 * Language tag as stored ('fr-ca').
+	 *
+	 * @param mixed $lang Raw value (e.g. document language).
+	 * @return string
+	 */
+	public static function clean_lang( $lang ) {
+		$lang = strtolower( str_replace( '_', '-', trim( (string) $lang ) ) );
+		return preg_match( '/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/', $lang ) ? $lang : '';
+	}
+
+	/**
+	 * Values for the audience condition, in placeholder order.
+	 *
+	 * @param string $audience Audience.
+	 * @return array<int, string>
+	 */
+	private static function audience_args( $audience ) {
+		global $wpdb;
+		$audience = self::clean_audience( $audience );
+		$type     = '' === $audience ? 'all' : strtok( $audience, ':' );
+		$value    = (string) substr( $audience, strlen( $type ) + 1 );
+		$role     = 'role' === $type ? '%' . $wpdb->esc_like( '"' . $value . '"' ) . '%' : '';
+		$lang     = 'lang' === $type ? $value : '';
+		return array( $type, $type, $type, $wpdb->usermeta, $wpdb->get_blog_prefix() . 'capabilities', $role, $type, $lang, $wpdb->esc_like( $lang . '-' ) . '%' );
+	}
+
+	/**
+	 * Languages of subscribers, with counts.
+	 *
+	 * @return array<string, int>
+	 */
+	public static function count_subscribers_by_lang() {
+		global $wpdb;
+		$rows   = (array) $wpdb->get_results( $wpdb->prepare( "SELECT lang, COUNT(*) AS total FROM %i WHERE lang != '' GROUP BY lang ORDER BY total DESC", self::subscribers_table() ) );
+		$result = array();
+		foreach ( $rows as $row ) {
+			$result[ (string) $row->lang ] = (int) $row->total;
+		}
+		return $result;
+	}
+
+	/**
+	 * Records a click on a notification.
+	 *
+	 * @param int $id Job id.
+	 * @return bool
+	 */
+	public static function add_click( $id ) {
+		global $wpdb;
+		return 1 === (int) $wpdb->query( $wpdb->prepare( 'UPDATE %i SET clicked = clicked + 1 WHERE id = %d', self::notifications_table(), (int) $id ) );
 	}
 
 	/**
@@ -367,11 +499,13 @@ class BWPN_Lib_Db {
 	/**
 	 * Number of subscribers.
 	 *
+	 * @param string $search Search text.
 	 * @return int
 	 */
-	public static function count_subscribers() {
+	public static function count_subscribers( $search = '' ) {
 		global $wpdb;
-		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', self::subscribers_table() ) );
+		$q = self::search_args( $search );
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i s WHERE ( %s = '' OR s.uuid LIKE %s OR s.endpoint LIKE %s OR s.lang LIKE %s OR s.wp_user_id IN ( SELECT ID FROM %i WHERE user_login LIKE %s OR user_email LIKE %s ) )", self::subscribers_table(), $q[0], $q[1], $q[2], $q[3], $q[4], $q[5], $q[6] ) );
 	}
 
 	/**
@@ -473,6 +607,7 @@ class BWPN_Lib_Db {
 			'total'        => (int) ( $data['total'] ?? 0 ),
 			'batch_size'   => (int) ( $data['batch_size'] ?? 1000 ),
 			'source'       => substr( (string) ( $data['source'] ?? 'manual' ), 0, 20 ),
+			'audience'     => self::clean_audience( (string) ( $data['audience'] ?? '' ) ),
 			'post_id'      => ! empty( $data['post_id'] ) ? (int) $data['post_id'] : null,
 			'created_at'   => self::now(),
 			'scheduled_at' => self::now( isset( $data['scheduled_at'] ) ? (int) $data['scheduled_at'] : time() ),

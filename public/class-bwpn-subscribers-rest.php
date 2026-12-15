@@ -37,6 +37,7 @@ class BWPN_Subscribers_Rest {
 	 */
 	public static function register_hooks() {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_routes' ) );
+		add_action( 'rest_api_init', array( __CLASS__, 'register_extra_routes' ) );
 		add_filter( 'rest_authentication_errors', array( __CLASS__, 'ignore_stale_nonce' ), 200 );
 	}
 
@@ -64,6 +65,10 @@ class BWPN_Subscribers_Rest {
 			),
 			'old_endpoint'     => array(
 				'type' => 'string',
+			),
+			'lang'             => array(
+				'type'      => 'string',
+				'maxLength' => 20,
 			),
 		);
 
@@ -105,6 +110,172 @@ class BWPN_Subscribers_Rest {
 						'required' => true,
 					),
 				),
+			)
+		);
+	}
+
+	/**
+	 * Routes added in 2.1: clicks, sending over REST, SDK config.
+	 */
+	public static function register_extra_routes() {
+		register_rest_route(
+			self::NAMESPACE,
+			'/clicks',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( __CLASS__, 'click' ),
+				'permission_callback' => '__return_true',
+				'args'                => array(
+					'job' => array(
+						'type'     => 'integer',
+						'required' => true,
+						'minimum'  => 1,
+					),
+				),
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
+			'/config',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => static function () {
+					return rest_ensure_response( BWPN_Public::config() );
+				},
+				'permission_callback' => '__return_true',
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
+			'/notifications',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( __CLASS__, 'send' ),
+				'permission_callback' => static function () {
+					return current_user_can( 'bwpn_send_notifications' );
+				},
+				'args'                => array(
+					'body'     => array(
+						'type'     => 'string',
+						'required' => true,
+					),
+					'title'    => array( 'type' => 'string' ),
+					'url'      => array(
+						'type'   => 'string',
+						'format' => 'uri',
+					),
+					'image'    => array(
+						'type'   => 'string',
+						'format' => 'uri',
+					),
+					'icon'     => array(
+						'type'   => 'string',
+						'format' => 'uri',
+					),
+					'send_at'  => array(
+						'type'   => 'string',
+						'format' => 'date-time',
+					),
+					'audience' => array( 'type' => 'string' ),
+				),
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
+			'/notifications/(?P<id>\d+)',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( __CLASS__, 'job_status' ),
+				'permission_callback' => static function () {
+					return current_user_can( 'bwpn_send_notifications' );
+				},
+			)
+		);
+	}
+
+	/**
+	 * POST /clicks: counts a notification click (reported by the service worker).
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function click( WP_REST_Request $request ) {
+		if ( ! BWPN_Rate_Limiter::hit( 'click', BWPN_Client_IP::get(), 30, MINUTE_IN_SECONDS ) ) {
+			return new WP_Error( 'bwpn_rate_limited', 'Too many requests.', array( 'status' => 429 ) );
+		}
+		$job = BWPN_Lib_Db::get_notification( (int) $request->get_param( 'job' ) );
+		if ( ! $job || ! BWPN_Settings::bool( 'track_clicks' ) || (int) $job->clicked >= (int) $job->succeeded ) {
+			return rest_ensure_response( array( 'counted' => false ) );
+		}
+		return rest_ensure_response( array( 'counted' => BWPN_Lib_Db::add_click( (int) $job->id ) ) );
+	}
+
+	/**
+	 * POST /notifications: queues a broadcast. Authenticate with an
+	 * Application Password of a user who can publish posts.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function send( WP_REST_Request $request ) {
+		$timestamp = null;
+		$send_at   = (string) $request->get_param( 'send_at' );
+		if ( '' !== $send_at ) {
+			$timestamp = rest_parse_date( $send_at );
+			if ( false === $timestamp ) {
+				return new WP_Error( 'bwpn_bad_date', 'send_at must be an ISO 8601 date-time.', array( 'status' => 400 ) );
+			}
+		}
+		$payload = BWPN_Lib_Payload::build(
+			(string) $request->get_param( 'body' ),
+			(string) $request->get_param( 'title' ),
+			(string) $request->get_param( 'image' ),
+			(string) $request->get_param( 'url' ),
+			array( 'icon' => (string) $request->get_param( 'icon' ) )
+		);
+		$id      = BWPN_Lib_Push_Server::schedule_broadcast(
+			$payload,
+			$timestamp,
+			array(
+				'source'   => 'rest',
+				'audience' => (string) $request->get_param( 'audience' ),
+			)
+		);
+		if ( is_wp_error( $id ) ) {
+			$id->add_data( array( 'status' => 400 ) );
+			return $id;
+		}
+		$status = new WP_REST_Request( 'GET', '/' . self::NAMESPACE . '/notifications/' . $id );
+		$status->set_param( 'id', $id );
+		$response = self::job_status( $status );
+		$response->set_status( 201 );
+		return $response;
+	}
+
+	/**
+	 * GET /notifications/<id>: job progress.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response
+	 */
+	public static function job_status( WP_REST_Request $request ) {
+		$job = BWPN_Lib_Db::get_notification( (int) $request->get_param( 'id' ) );
+		if ( ! $job ) {
+			return new WP_REST_Response( array( 'message' => 'Not found' ), 404 );
+		}
+		return rest_ensure_response(
+			array(
+				'id'           => (int) $job->id,
+				'status'       => (string) $job->status,
+				'audience'     => (string) $job->audience,
+				'total'        => (int) $job->total,
+				'succeeded'    => (int) $job->succeeded,
+				'failed'       => (int) $job->failed,
+				'expired'      => (int) $job->expired,
+				'clicked'      => (int) $job->clicked,
+				'scheduled_at' => mysql_to_rfc3339( (string) $job->scheduled_at ),
+				'finished_at'  => $job->finished_at ? mysql_to_rfc3339( (string) $job->finished_at ) : null,
+				'last_error'   => (string) $job->last_error,
 			)
 		);
 	}
@@ -189,9 +360,10 @@ class BWPN_Subscribers_Rest {
 			return $valid;
 		}
 
-		$user_id  = get_current_user_id();
-		$existing = BWPN_Lib_Db::get_subscriber_by_endpoint( $valid['endpoint'] );
-		$old      = (string) $request->get_param( 'old_endpoint' );
+		$valid['lang'] = BWPN_Lib_Db::clean_lang( $request->get_param( 'lang' ) );
+		$user_id       = get_current_user_id();
+		$existing      = BWPN_Lib_Db::get_subscriber_by_endpoint( $valid['endpoint'] );
+		$old           = (string) $request->get_param( 'old_endpoint' );
 		if ( ! $existing && '' !== $old && $old !== $valid['endpoint'] ) {
 			// pushsubscriptionchange: the browser rotated the endpoint.
 			$existing = BWPN_Lib_Db::get_subscriber_by_endpoint( $old );

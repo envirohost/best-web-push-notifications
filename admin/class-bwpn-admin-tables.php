@@ -56,6 +56,7 @@ class BWPN_Admin_Notifications_Table extends WP_List_Table {
 			'payload'      => __( 'Notification', 'best-web-push-notifications' ),
 			'status'       => __( 'Status', 'best-web-push-notifications' ),
 			'progress'     => __( 'Delivered / failed / expired', 'best-web-push-notifications' ),
+			'clicked'      => __( 'Clicks', 'best-web-push-notifications' ),
 			'source'       => __( 'Source', 'best-web-push-notifications' ),
 			'scheduled_at' => __( 'Scheduled', 'best-web-push-notifications' ),
 			'finished_at'  => __( 'Finished', 'best-web-push-notifications' ),
@@ -116,7 +117,18 @@ class BWPN_Admin_Notifications_Table extends WP_List_Table {
 		if ( '' !== (string) $item->last_error ) {
 			$out .= '<br><span class="bwpn-error">' . esc_html( $item->last_error ) . '</span>';
 		}
-		return $out;
+		if ( '' !== (string) $item->audience ) {
+			/* translators: %s: audience such as role:editor or lang:fr. */
+			$out .= '<br><span class="description">' . esc_html( sprintf( __( 'Audience: %s', 'best-web-push-notifications' ), $item->audience ) ) . '</span>';
+		}
+		$again = add_query_arg(
+			array(
+				'page' => 'bwpn-send',
+				'from' => (int) $item->id,
+			),
+			admin_url( 'admin.php' )
+		);
+		return $out . $this->row_actions( array( 'again' => '<a href="' . esc_url( $again ) . '">' . esc_html__( 'Send again', 'best-web-push-notifications' ) . '</a>' ) );
 	}
 
 	/**
@@ -148,6 +160,18 @@ class BWPN_Admin_Notifications_Table extends WP_List_Table {
 				/* translators: %s: number of subscribers. */
 				sprintf( __( 'of %s', 'best-web-push-notifications' ), number_format_i18n( (int) $item->total ) )
 			) . '</span>';
+	}
+
+	/**
+	 * Clicks column with click-through rate.
+	 *
+	 * @param object $item Row.
+	 * @return string
+	 */
+	protected function column_clicked( $item ) {
+		$clicked = (int) $item->clicked;
+		$rate    = (int) $item->succeeded > 0 ? round( 100 * $clicked / (int) $item->succeeded, 1 ) : 0;
+		return esc_html( number_format_i18n( $clicked ) ) . '<br><span class="description">' . esc_html( number_format_i18n( $rate, 1 ) . '%' ) . '</span>';
 	}
 
 	/**
@@ -217,6 +241,7 @@ class BWPN_Admin_Subscribers_Table extends WP_List_Table {
 			'cb'              => '<input type="checkbox">',
 			'uuid'            => __( 'Subscriber', 'best-web-push-notifications' ),
 			'service'         => __( 'Push service', 'best-web-push-notifications' ),
+			'lang'            => __( 'Language', 'best-web-push-notifications' ),
 			'wp_user_id'      => __( 'User', 'best-web-push-notifications' ),
 			'source'          => __( 'Source', 'best-web-push-notifications' ),
 			'failure_count'   => __( 'Failures in a row', 'best-web-push-notifications' ),
@@ -292,8 +317,10 @@ class BWPN_Admin_Subscribers_Table extends WP_List_Table {
 		$order   = isset( $_GET['order'] ) ? sanitize_key( wp_unslash( $_GET['order'] ) ) : 'desc';
 		// phpcs:enable
 		$this->_column_headers = array( $this->get_columns(), array(), $this->get_sortable_columns() );
-		$total                 = BWPN_Lib_Db::count_subscribers();
-		$this->items           = BWPN_Lib_Db::get_subscribers( ( $this->get_pagenum() - 1 ) * $per_page, $per_page, $orderby, $order );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- search only.
+		$search      = isset( $_REQUEST['s'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['s'] ) ) : '';
+		$total       = BWPN_Lib_Db::count_subscribers( $search );
+		$this->items = BWPN_Lib_Db::get_subscribers( ( $this->get_pagenum() - 1 ) * $per_page, $per_page, $orderby, $order, OBJECT, $search );
 		$this->set_pagination_args(
 			array(
 				'total_items' => $total,

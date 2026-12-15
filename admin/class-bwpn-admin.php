@@ -230,14 +230,28 @@ class BWPN_Admin {
 	// Send.
 
 	/**
-	 * Send page.
+	 * Send page. ?from=<job id> pre-fills the form from an earlier
+	 * notification ("Send again" / reuse as a template).
 	 */
 	public function page_send() {
 		$this->header( __( 'Send a notification', 'best-web-push-notifications' ) );
 		if ( ! BWPN_Settings::has_keys() ) {
 			echo '<div class="notice notice-error"><p>' . esc_html__( 'VAPID keys are missing. Generate or import them on the Tools page first.', 'best-web-push-notifications' ) . '</p></div>';
 		}
-		$count = BWPN_Lib_Db::count_subscribers();
+		$from = array();
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only prefill.
+		$from_id = isset( $_GET['from'] ) ? absint( $_GET['from'] ) : 0;
+		if ( $from_id ) {
+			$job  = BWPN_Lib_Db::get_notification( $from_id );
+			$from = $job ? (array) json_decode( (string) $job->payload, true ) : array();
+		}
+		$v       = static function ( $key, $fallback = '' ) use ( $from ) {
+			return (string) ( $from[ $key ] ?? $fallback );
+		};
+		$actions = array_values( (array) ( $from['actions'] ?? array() ) );
+		$count   = BWPN_Lib_Db::count_subscribers();
+		$roles   = wp_roles()->get_names();
+		$langs   = BWPN_Lib_Db::count_subscribers_by_lang();
 		?>
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="bwpn-form">
 			<input type="hidden" name="action" value="bwpn_send">
@@ -245,22 +259,68 @@ class BWPN_Admin {
 			<table class="form-table" role="presentation">
 				<tr>
 					<th scope="row"><label for="bwpn-title"><?php esc_html_e( 'Title', 'best-web-push-notifications' ); ?></label></th>
-					<td><input type="text" class="regular-text" id="bwpn-title" name="title" maxlength="<?php echo esc_attr( (string) BWPN_Lib_Payload::MAX_TITLE_CHARS ); ?>" placeholder="<?php echo esc_attr( get_bloginfo( 'name' ) ); ?>"></td>
+					<td><input type="text" class="regular-text" id="bwpn-title" name="title" value="<?php echo esc_attr( $v( 'title' ) ); ?>" maxlength="<?php echo esc_attr( (string) BWPN_Lib_Payload::MAX_TITLE_CHARS ); ?>" placeholder="<?php echo esc_attr( get_bloginfo( 'name' ) ); ?>"></td>
 				</tr>
 				<tr>
 					<th scope="row"><label for="bwpn-body"><?php esc_html_e( 'Message', 'best-web-push-notifications' ); ?></label></th>
-					<td><textarea class="large-text" rows="3" id="bwpn-body" name="body" required maxlength="<?php echo esc_attr( (string) BWPN_Lib_Payload::MAX_BODY_CHARS ); ?>"></textarea></td>
+					<td><textarea class="large-text" rows="3" id="bwpn-body" name="body" required maxlength="<?php echo esc_attr( (string) BWPN_Lib_Payload::MAX_BODY_CHARS ); ?>"><?php echo esc_textarea( $v( 'body' ) ); ?></textarea></td>
 				</tr>
 				<tr>
 					<th scope="row"><label for="bwpn-url"><?php esc_html_e( 'Link', 'best-web-push-notifications' ); ?></label></th>
-					<td><input type="url" class="regular-text" id="bwpn-url" name="url" placeholder="<?php echo esc_attr( home_url( '/' ) ); ?>"></td>
+					<td><input type="url" class="regular-text" id="bwpn-url" name="url" value="<?php echo esc_attr( (string) ( $from['extra']['url_to_open'] ?? '' ) ); ?>" placeholder="<?php echo esc_attr( home_url( '/' ) ); ?>"></td>
 				</tr>
 				<tr>
 					<th scope="row"><label for="bwpn-image"><?php esc_html_e( 'Image (optional)', 'best-web-push-notifications' ); ?></label></th>
 					<td>
-						<input type="url" class="regular-text" id="bwpn-image" name="image">
+						<input type="url" class="regular-text" id="bwpn-image" name="image" value="<?php echo esc_attr( $v( 'image' ) ); ?>">
 						<button type="button" class="button bwpn-media" data-target="bwpn-image" data-mode="url"><?php esc_html_e( 'Choose', 'best-web-push-notifications' ); ?></button>
-						<p class="description"><?php esc_html_e( 'Large images show on Chrome, Edge and Android. Safari and Firefox ignore them.', 'best-web-push-notifications' ); ?></p>
+						<p class="description"><?php esc_html_e( 'Large images show on Chrome, Edge and Android (JPEG, PNG, WebP or GIF). Safari, iPhone and Firefox do not show large images.', 'best-web-push-notifications' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="bwpn-icon"><?php esc_html_e( 'Icon (optional)', 'best-web-push-notifications' ); ?></label></th>
+					<td>
+						<input type="url" class="regular-text" id="bwpn-icon" name="icon" value="<?php echo esc_attr( $from_id ? $v( 'icon' ) : '' ); ?>">
+						<button type="button" class="button bwpn-media" data-target="bwpn-icon" data-mode="url"><?php esc_html_e( 'Choose', 'best-web-push-notifications' ); ?></button>
+						<p class="description"><?php esc_html_e( 'Square image. Leave empty to use the icon from Settings.', 'best-web-push-notifications' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><?php esc_html_e( 'Buttons (optional)', 'best-web-push-notifications' ); ?></th>
+					<td>
+						<?php for ( $i = 0; $i < 2; $i++ ) : ?>
+							<p>
+								<input type="text" class="regular-text" name="actions[<?php echo (int) $i; ?>][title]" value="<?php echo esc_attr( (string) ( $actions[ $i ]['title'] ?? '' ) ); ?>" maxlength="40" placeholder="<?php echo esc_attr( 0 === $i ? __( 'Button label, e.g. Read more', 'best-web-push-notifications' ) : __( 'Second button label', 'best-web-push-notifications' ) ); ?>" aria-label="<?php esc_attr_e( 'Button label', 'best-web-push-notifications' ); ?>">
+								<input type="url" class="regular-text" name="actions[<?php echo (int) $i; ?>][url]" value="<?php echo esc_attr( (string) ( $actions[ $i ]['url'] ?? '' ) ); ?>" placeholder="https://" aria-label="<?php esc_attr_e( 'Button link', 'best-web-push-notifications' ); ?>">
+							</p>
+						<?php endfor; ?>
+						<p class="description"><?php esc_html_e( 'Shown on Chrome, Edge and Android.', 'best-web-push-notifications' ); ?></p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="bwpn-audience"><?php esc_html_e( 'Send to', 'best-web-push-notifications' ); ?></label></th>
+					<td>
+						<select id="bwpn-audience" name="audience">
+							<option value=""><?php esc_html_e( 'Everyone', 'best-web-push-notifications' ); ?></option>
+							<option value="users"><?php esc_html_e( 'Logged-in users only', 'best-web-push-notifications' ); ?></option>
+							<?php foreach ( $roles as $role => $label ) : ?>
+								<option value="<?php echo esc_attr( 'role:' . $role ); ?>">
+									<?php
+									/* translators: %s: user role name. */
+									echo esc_html( sprintf( __( 'Role: %s', 'best-web-push-notifications' ), translate_user_role( $label ) ) );
+									?>
+								</option>
+							<?php endforeach; ?>
+							<?php foreach ( $langs as $lang => $total ) : ?>
+								<option value="<?php echo esc_attr( 'lang:' . $lang ); ?>">
+									<?php
+									/* translators: 1: language code, 2: number of subscribers. */
+									echo esc_html( sprintf( __( 'Language: %1$s (%2$s)', 'best-web-push-notifications' ), $lang, number_format_i18n( $total ) ) );
+									?>
+								</option>
+							<?php endforeach; ?>
+						</select>
+						<p class="description"><?php esc_html_e( 'Role targeting reaches users who subscribed while logged in.', 'best-web-push-notifications' ); ?></p>
 					</td>
 				</tr>
 				<tr>
@@ -278,7 +338,7 @@ class BWPN_Admin {
 			</table>
 			<?php
 			/* translators: %s: number of subscribers. */
-			submit_button( sprintf( _n( 'Send to %s subscriber', 'Send to %s subscribers', $count, 'best-web-push-notifications' ), number_format_i18n( $count ) ) );
+			submit_button( sprintf( _n( 'Send (%s subscriber in total)', 'Send (%s subscribers in total)', $count, 'best-web-push-notifications' ), number_format_i18n( $count ) ) );
 			?>
 		</form>
 		</div>
@@ -291,12 +351,22 @@ class BWPN_Admin {
 	public function handle_send() {
 		$this->verify( 'send', 'bwpn_send_notifications' );
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- verified above.
-		$body  = isset( $_POST['body'] ) ? sanitize_textarea_field( wp_unslash( $_POST['body'] ) ) : '';
-		$title = isset( $_POST['title'] ) ? sanitize_text_field( wp_unslash( $_POST['title'] ) ) : '';
-		$url   = isset( $_POST['url'] ) ? esc_url_raw( wp_unslash( $_POST['url'] ) ) : '';
-		$image = isset( $_POST['image'] ) ? esc_url_raw( wp_unslash( $_POST['image'] ) ) : '';
-		$when  = isset( $_POST['when'] ) ? sanitize_text_field( wp_unslash( $_POST['when'] ) ) : '';
+		$body     = isset( $_POST['body'] ) ? sanitize_textarea_field( wp_unslash( $_POST['body'] ) ) : '';
+		$title    = isset( $_POST['title'] ) ? sanitize_text_field( wp_unslash( $_POST['title'] ) ) : '';
+		$url      = isset( $_POST['url'] ) ? esc_url_raw( wp_unslash( $_POST['url'] ) ) : '';
+		$image    = isset( $_POST['image'] ) ? esc_url_raw( wp_unslash( $_POST['image'] ) ) : '';
+		$icon     = isset( $_POST['icon'] ) ? esc_url_raw( wp_unslash( $_POST['icon'] ) ) : '';
+		$when     = isset( $_POST['when'] ) ? sanitize_text_field( wp_unslash( $_POST['when'] ) ) : '';
+		$audience = isset( $_POST['audience'] ) ? sanitize_text_field( wp_unslash( $_POST['audience'] ) ) : '';
+		$actions  = array();
+		$raw      = isset( $_POST['actions'] ) && is_array( $_POST['actions'] ) ? wp_unslash( $_POST['actions'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each field sanitized below.
 		// phpcs:enable
+		foreach ( array_slice( (array) $raw, 0, 2 ) as $action ) {
+			$actions[] = array(
+				'title' => sanitize_text_field( (string) ( $action['title'] ?? '' ) ),
+				'url'   => esc_url_raw( (string) ( $action['url'] ?? '' ) ),
+			);
+		}
 		if ( '' === trim( $body ) ) {
 			$this->back( 'bwpn-send', __( 'The message is empty.', 'best-web-push-notifications' ), 'error' );
 		}
@@ -308,7 +378,17 @@ class BWPN_Admin {
 			}
 			$timestamp = $date->getTimestamp();
 		}
-		$result = BWPN_Lib_Push_Server::schedule_broadcast( BWPN_Lib_Payload::build( $body, $title, $image, $url ), $timestamp );
+		$payload = BWPN_Lib_Payload::build(
+			$body,
+			$title,
+			$image,
+			$url,
+			array(
+				'icon'    => $icon,
+				'actions' => $actions,
+			)
+		);
+		$result  = BWPN_Lib_Push_Server::schedule_broadcast( $payload, $timestamp, array( 'audience' => $audience ) );
 		if ( is_wp_error( $result ) ) {
 			$this->back( 'bwpn-send', $result->get_error_message(), 'error' );
 		}
@@ -319,8 +399,6 @@ class BWPN_Admin {
 				: __( 'The notification is scheduled.', 'best-web-push-notifications' )
 		);
 	}
-
-	// Notifications and subscribers.
 
 	/**
 	 * Notifications page.
@@ -368,6 +446,9 @@ class BWPN_Admin {
 		$this->header( __( 'Subscribers', 'best-web-push-notifications' ) );
 		$table = new BWPN_Admin_Subscribers_Table();
 		$table->prepare_items();
+		echo '<form method="get"><input type="hidden" name="page" value="bwpn-subscribers">';
+		$table->search_box( __( 'Search subscribers', 'best-web-push-notifications' ), 'bwpn-subscriber' );
+		echo '</form>';
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="bwpn_subscribers">';
 		wp_nonce_field( 'bwpn_subscribers' );
 		$table->display();
@@ -400,13 +481,26 @@ class BWPN_Admin {
 					'prompt_visits'             => array( 'number', __( 'Show the prompt from this visit on', 'best-web-push-notifications' ), '', 1, 100 ),
 					'prompt_delay'              => array( 'number', __( 'Delay before the prompt (seconds)', 'best-web-push-notifications' ), '', 0, 600 ),
 					'prompt_scroll'             => array( 'number', __( 'Show after scrolling (% of page, 0 = off)', 'best-web-push-notifications' ), '', 0, 100 ),
+					'bell_enabled'              => array( 'checkbox', __( 'Show the bell (opt-out button)', 'best-web-push-notifications' ) ),
 					'hide_bell_after_subscribe' => array( 'checkbox', __( 'Hide the bell after subscribing', 'best-web-push-notifications' ) ),
+					'prompt_native'             => array( 'checkbox', __( 'Ask with the browser\'s own permission prompt (no custom dialog; for PWAs/TWAs)', 'best-web-push-notifications' ) ),
+					'buttons_layout'            => array(
+						'select',
+						__( 'Prompt button layout', 'best-web-push-notifications' ),
+						array(
+							'horizontal' => __( 'Side by side', 'best-web-push-notifications' ),
+							'vertical'   => __( 'Stacked', 'best-web-push-notifications' ),
+						),
+					),
+					'accent_color'              => array( 'color', __( 'Accent colour (prompt, bell, subscribe button)', 'best-web-push-notifications' ), '#1565c0' ),
+					'load_on'                   => array( 'textarea', __( 'Only load on these pages', 'best-web-push-notifications' ), '', __( 'One path per line, e.g. /blog/* or /news. Empty = every page. Use the [bwpn_subscribe] shortcode for an inline subscribe button.', 'best-web-push-notifications' ) ),
 					'dialog_title'              => array( 'text', __( 'Prompt text', 'best-web-push-notifications' ), BWPN_Settings::default_text( 'dialog_title' ) ),
 					'dialog_submit'             => array( 'text', __( 'Accept button', 'best-web-push-notifications' ), BWPN_Settings::default_text( 'dialog_submit' ) ),
 					'dialog_cancel'             => array( 'text', __( 'Dismiss button', 'best-web-push-notifications' ), BWPN_Settings::default_text( 'dialog_cancel' ) ),
 					'settings_title'            => array( 'text', __( 'Bell panel title', 'best-web-push-notifications' ), BWPN_Settings::default_text( 'settings_title' ) ),
 					'settings_opt_in'           => array( 'text', __( 'Bell panel opt-in label', 'best-web-push-notifications' ), BWPN_Settings::default_text( 'settings_opt_in' ) ),
 					'settings_update_error'     => array( 'text', __( 'Bell panel error', 'best-web-push-notifications' ), BWPN_Settings::default_text( 'settings_update_error' ) ),
+					'settings_denied'           => array( 'text', __( 'Message when notifications are blocked', 'best-web-push-notifications' ), BWPN_Settings::default_text( 'settings_denied' ) ),
 					'send_welcome_message'      => array( 'checkbox', __( 'Send a welcome notification', 'best-web-push-notifications' ) ),
 					'welcome_message'           => array( 'text', __( 'Welcome notification', 'best-web-push-notifications' ), BWPN_Settings::default_text( 'welcome_message' ) ),
 					'ios_hint_enabled'          => array( 'checkbox', __( 'Show the "Add to Home Screen" hint on iPhone and iPad', 'best-web-push-notifications' ) ),
@@ -417,7 +511,11 @@ class BWPN_Admin {
 				'title'  => __( 'Notifications', 'best-web-push-notifications' ),
 				'fields' => array(
 					'default_icon'            => array( 'media', __( 'Icon', 'best-web-push-notifications' ), __( 'Square, at least 192x192. Defaults to the site icon.', 'best-web-push-notifications' ) ),
+					'default_badge'           => array( 'media', __( 'Badge (Android status bar)', 'best-web-push-notifications' ), __( 'Monochrome PNG with transparency, 96x96. Android shows it in the status bar instead of the browser logo.', 'best-web-push-notifications' ) ),
 					'require_interaction'     => array( 'checkbox', __( 'Keep notifications on screen until clicked (desktop)', 'best-web-push-notifications' ) ),
+					'post_image'              => array( 'checkbox', __( 'Use the featured image in post notifications', 'best-web-push-notifications' ) ),
+					'track_clicks'            => array( 'checkbox', __( 'Count clicks on notifications (no personal data)', 'best-web-push-notifications' ) ),
+					'woocommerce_orders'      => array( 'checkbox', __( 'WooCommerce: notify customers when their order status changes', 'best-web-push-notifications' ) ),
 					'send_on_publish_default' => array( 'checkbox', __( 'Tick "Send a notification when published" by default', 'best-web-push-notifications' ) ),
 					'utm'                     => array( 'text', __( 'Tracking parameters added to links', 'best-web-push-notifications' ), 'utm_source=push&utm_medium=web-push' ),
 					'ttl'                     => array( 'number', __( 'Keep undelivered notifications for (seconds)', 'best-web-push-notifications' ), '', 0, 2419200 ),
@@ -520,6 +618,12 @@ class BWPN_Admin {
 					case 'select':
 						$clean[ $key ] = array_key_exists( (string) $raw, $field[2] ) ? (string) $raw : $current[ $key ];
 						break;
+					case 'color':
+						$clean[ $key ] = (string) sanitize_hex_color( (string) $raw );
+						break;
+					case 'textarea':
+						$clean[ $key ] = sanitize_textarea_field( (string) $raw );
+						break;
 					default:
 						$clean[ $key ] = sanitize_text_field( (string) $raw );
 				}
@@ -588,11 +692,17 @@ class BWPN_Admin {
 				printf( '<button type="button" class="button bwpn-media" data-target="%s" data-mode="id">%s</button> ', esc_attr( $id ), esc_html__( 'Choose', 'best-web-push-notifications' ) );
 				printf( '<button type="button" class="button-link bwpn-media-clear" data-target="%s">%s</button>', esc_attr( $id ), esc_html__( 'Remove', 'best-web-push-notifications' ) );
 				break;
+			case 'color':
+				printf( '<input type="text" class="small-text" id="%s" name="%s" value="%s" placeholder="%s" pattern="#[0-9a-fA-F]{3,6}">', esc_attr( $id ), esc_attr( $name ), esc_attr( (string) $value ), esc_attr( (string) ( $field[2] ?? '' ) ) );
+				break;
+			case 'textarea':
+				printf( '<textarea class="large-text code" rows="3" id="%s" name="%s">%s</textarea>', esc_attr( $id ), esc_attr( $name ), esc_textarea( (string) $value ) );
+				break;
 			default:
 				printf( '<input type="text" class="regular-text" id="%s" name="%s" value="%s" placeholder="%s">', esc_attr( $id ), esc_attr( $name ), esc_attr( (string) $value ), esc_attr( (string) ( $field[2] ?? '' ) ) );
 		}
 		$description = 'media' === $field[0] ? ( $field[2] ?? '' ) : ( $field[3] ?? '' );
-		if ( is_string( $description ) && '' !== $description && in_array( $field[0], array( 'text', 'media' ), true ) ) {
+		if ( is_string( $description ) && '' !== $description && in_array( $field[0], array( 'text', 'media', 'textarea' ), true ) ) {
 			echo '<p class="description">' . esc_html( $description ) . '</p>';
 		}
 		echo '</td></tr>';

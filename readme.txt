@@ -3,7 +3,7 @@ Contributors: envirohost
 Tags: push notifications, web push, notifications, self-hosted, pwa
 Requires at least: 6.6
 Tested up to: 7.2
-Stable tag: 2.0.0
+Stable tag: 2.1.0
 Requires PHP: 8.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -24,7 +24,14 @@ Everything runs on your own server. There is no external service to sign up for,
 * **Safe by default**: a configuration mistake never deletes your subscribers; only subscriptions the browser has really ended are removed.
 * **Works with caching and Cloudflare**: no nonce in cached pages, cache-proof service worker.
 * **Chrome, Edge, Firefox, Opera, Brave, Samsung Internet, Safari on macOS**, and iPhone/iPad when the site is added to the Home Screen (a hint explains how).
-* **Configurable prompt**: after a number of visits, a delay or a scroll depth, with a bell for opting out.
+* **Configurable prompt**: after a number of visits, a delay or a scroll depth; your colour and button layout; optional bell; or the browser's own prompt for PWAs.
+* **Inline subscribe button** with the `[bwpn_subscribe]` shortcode, or a link with `?bwpn_prompt=1`.
+* **Audiences**: send to everyone, logged-in users, a user role or a language. With Polylang or WPML, posts go to subscribers in the post's language.
+* **Rich notifications**: custom icon, large image, badge and up to two action buttons.
+* **Click statistics** per notification (no personal data).
+* **REST API** for sending from Zapier, Make or your own scripts (Application Passwords).
+* **WooCommerce**: optional order status notifications to customers.
+* **Multisite** network activation.
 * **Import from Perfecty Push** automatically, keeping existing subscribers.
 * **Backup and restore** subscribers, settings and keys (JSON or CSV).
 * **Health checks** on the dashboard.
@@ -92,11 +99,18 @@ It can run alongside it (its libraries are isolated), imports its data, and keep
 
 == Changelog ==
 
+= 2.1.0 =
+* Fixes and features for every open Perfecty Push issue: audiences (role, logged-in, language with Polylang/WPML), click statistics, action buttons, badge, custom icon, REST send endpoint, subscribe shortcode and link, bell on/off, native prompt, accent colour, button layout, per-page loading, blocked-notifications message, subscriber search, "Send again", WooCommerce order notifications, multisite, AMP-safe output, headless config endpoint, featured-image option, decoded apostrophes in titles.
+* Security: updated the JWT library used for signing.
+
 = 2.0.0 =
 * First release of the fork. Rebuilt sending engine (batched, resumable, crash-safe), new browser SDK and service worker, REST API without nonces, Perfecty Push import, backup and restore, WP-CLI, PHP 8.2+.
 * Fixes the main upstream delivery problems: stuck jobs, time-zone shifts, broken non-English messages, subscribers deleted after a configuration error, skipped subscribers, Firefox Android errors and duplicate sends when updating posts.
 
 == Upgrade Notice ==
+
+= 2.1.0 =
+Adds audiences, click statistics, action buttons, a subscribe shortcode, a REST API and more. The database is upgraded automatically.
 
 = 2.0.0 =
 New plugin based on Perfecty Push. Requires PHP 8.2. Activate it while Perfecty Push is active to import keys, settings and subscribers.

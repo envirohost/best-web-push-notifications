@@ -1,11 +1,26 @@
 /**
  * Best Web Push Notifications - browser entry point.
  * Configuration comes from window.BWPNOptions (printed by the plugin).
+ *
+ * Public API (after the "bwpn:ready" event on window):
+ *   window.BWPN.prompt()        show the opt-in prompt now (or the browser's own prompt)
+ *   window.BWPN.subscribe()     ask for permission and subscribe
+ *   window.BWPN.unsubscribe()   unsubscribe this browser
+ *   window.BWPN.isSubscribed()  boolean
+ * A link with ?bwpn_prompt=1 opens the prompt straight away.
  */
 import {
   createController, isSupported, needsIosHint, permission, shouldPrompt, waitForTriggers
 } from './core'
-import { createBell, createDialog, createIosHint } from './ui'
+import { bindSubscribeButtons, createBell, createDialog, createIosHint } from './ui'
+
+export function promptRequested (win) {
+  try {
+    return new URL(win.location.href).searchParams.get('bwpn_prompt') === '1'
+  } catch {
+    return false
+  }
+}
 
 export async function start (win, options) {
   const debug = options.loggerLevel === 'debug'
@@ -17,7 +32,7 @@ export async function start (win, options) {
   if (!isSupported(win)) {
     if (options.iosHint && needsIosHint(win)) {
       try {
-        if (win.localStorage.getItem('bwpn_ioshint') !== '1') {
+        if (win.localStorage.getItem('bwpn_ioshint') !== '1' || promptRequested(win)) {
           createIosHint(doc, options.iosHint, () => { try { win.localStorage.setItem('bwpn_ioshint', '1') } catch { /* storage blocked */ } })
           return 'ios-hint'
         }
@@ -33,30 +48,75 @@ export async function start (win, options) {
   // Background: a slow or unreachable push service must never block the UI.
   const syncing = ctl.sync().catch((e) => log('Sync failed', e))
 
+  let bell = null
+  let buttons = null
+  const refresh = () => {
+    if (bell) bell.refresh()
+    if (buttons) buttons.refresh()
+  }
+
+  const subscribe = async () => {
+    try {
+      return await ctl.requestAndSubscribe()
+    } finally {
+      refresh()
+    }
+  }
+
   let dialog = null
-  const ensureDialog = () => {
+  const prompt = () => {
+    if (permission(win) !== 'default') return false
+    if (options.promptNative) {
+      subscribe().catch((e) => log('Subscribe failed', e))
+      return true
+    }
     if (!dialog) {
       dialog = createDialog(doc, options, {
-        onAccept: async () => {
-          try { await ctl.requestAndSubscribe() } catch (e) { log('Subscribe failed', e) }
-          if (bell) bell.refresh()
-        },
+        onAccept: () => subscribe().catch((e) => log('Subscribe failed', e)),
         onDismiss: () => ctl.store.dismiss()
       })
     }
-    return dialog
+    dialog.show()
+    return true
   }
 
-  let bell = null
-  bell = createBell(doc, options, {
-    isSubscribed: () => permission(win) === 'granted' && !ctl.store.optedOut() && !!ctl.store.syncedEndpoint(),
+  if (options.bellEnabled !== false) {
+    bell = createBell(doc, options, {
+      isSubscribed: ctl.isSubscribed,
+      isDenied: () => permission(win) === 'denied',
+      onOpenWhenNotGranted: () => (permission(win) === 'default' ? prompt() : false),
+      onToggle: async (on) => {
+        try {
+          if (on) await ctl.subscribe()
+          else await ctl.unsubscribe()
+        } finally {
+          refresh()
+        }
+      }
+    })
+  }
+
+  buttons = bindSubscribeButtons(doc, {
+    isSubscribed: ctl.isSubscribed,
     isDenied: () => permission(win) === 'denied',
-    onOpenWhenNotGranted: () => {
-      if (permission(win) === 'default') { ensureDialog().show(); return true }
-      return false
-    },
-    onToggle: (on) => on ? ctl.subscribe() : ctl.unsubscribe()
+    deniedText: options.settingsDenied,
+    onSubscribe: () => (permission(win) === 'granted' ? ctl.subscribe() : subscribe()),
+    onUnsubscribe: async () => { await ctl.unsubscribe(); refresh() }
   })
+
+  win.BWPN = {
+    prompt,
+    subscribe,
+    unsubscribe: async () => { await ctl.unsubscribe(); refresh() },
+    isSubscribed: ctl.isSubscribed
+  }
+  win.dispatchEvent(new win.CustomEvent('bwpn:ready', { detail: win.BWPN }))
+  syncing.then(refresh)
+
+  if (promptRequested(win) && permission(win) === 'default') {
+    prompt()
+    return 'prompted'
+  }
 
   if (shouldPrompt({
     perm: permission(win),
@@ -66,10 +126,9 @@ export async function start (win, options) {
     optedOut: ctl.store.optedOut()
   })) {
     await waitForTriggers(win, { delay: options.promptDelay, scroll: options.promptScroll })
-    if (permission(win) === 'default') ensureDialog().show()
+    prompt()
     return 'prompted'
   }
-  syncing.then(() => bell.refresh())
   return 'ready'
 }
 

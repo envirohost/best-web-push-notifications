@@ -46,6 +46,9 @@ Lower level: `BWPN_Lib_Payload::build()`,
 | `bwpn_sdk_config` | `array $config` | `window.BWPNOptions` |
 | `bwpn_manifest` | `array $manifest` | Web app manifest |
 | `bwpn_print_manifest_link` | `bool $print` | Return false if a PWA plugin prints its own |
+| `bwpn_post_audience` | `string $audience, WP_Post $post` | Audience for post notifications (post language with Polylang/WPML) |
+| `bwpn_woocommerce_statuses` | `string[] $statuses` | Order statuses that notify the customer |
+| `bwpn_woocommerce_payload` | `array $payload, WC_Order $order, string $status` | Order notification payload |
 
 ## Actions
 
@@ -78,6 +81,60 @@ add_filter( 'bwpn_sender', function () {
 Results: `RESULT_OK`, `RESULT_EXPIRED` (deleted), `RESULT_AUTH` (credential
 problem, subscriber kept), `RESULT_INVALID`, `RESULT_RETRY`. A missing id
 counts as `RESULT_RETRY`. Tests use `BWPN_Lib_Push_Server::set_sender()`.
+
+## Audiences
+
+`''` everyone, `users` (subscribed while logged in), `role:<role>` (e.g.
+`role:subscriber`), `lang:<code>` (e.g. `lang:fr`, matches `fr` and `fr-ca`).
+Use them in `schedule_broadcast( $payload, $time, array( 'audience' => 'role:editor' ) )`,
+the REST API, or the `bwpn_post_audience` filter:
+
+```php
+// Send posts in the "members" category to the "member" role only.
+add_filter( 'bwpn_post_audience', function ( $audience, $post ) {
+	return has_category( 'members', $post ) ? 'role:member' : $audience;
+}, 10, 2 );
+```
+
+## Sending over REST (Zapier, Make, scripts)
+
+Create an Application Password (Users > Profile) for a user who can publish
+posts, then:
+
+```
+curl -u 'editor:xxxx xxxx xxxx xxxx xxxx xxxx' \
+  -H 'Content-Type: application/json' \
+  -d '{"title":"Sale","body":"Starts now","url":"https://example.com/sale","audience":"lang:en"}' \
+  https://example.com/wp-json/bwpn/v1/notifications
+```
+
+Fields: `body` (required), `title`, `url`, `image`, `icon`, `send_at`
+(ISO 8601), `audience`. Returns 201 with the job; poll
+`GET /wp-json/bwpn/v1/notifications/<id>` for progress (`succeeded`,
+`failed`, `expired`, `clicked`).
+
+## JavaScript API and shortcode
+
+- `[bwpn_subscribe label="..." unsubscribe_label="..." subscribed_text="..."]`
+  renders an inline subscribe/unsubscribe button.
+- Any URL with `?bwpn_prompt=1` opens the prompt on arrival.
+- After `window` fires `bwpn:ready`: `BWPN.prompt()`, `BWPN.subscribe()`,
+  `BWPN.unsubscribe()`, `BWPN.isSubscribed()`.
+
+```js
+window.addEventListener('bwpn:ready', () => {
+  document.querySelector('#newsletter-done').addEventListener('click', () => window.BWPN.prompt())
+})
+```
+
+## Headless front ends
+
+`GET /wp-json/bwpn/v1/config` returns the SDK settings. Browsers only let a
+page register a service worker from its own origin, so a headless front end
+must serve `public/js/bwpn-sw.min.js` itself (prepend
+`self.BWPN_API = "https://wp.example.com/wp-json/bwpn/v1";`), load
+`bwpn-sdk.min.js`, and set `window.BWPNOptions` from the config endpoint with
+`serviceWorkerUrl` pointing at its own copy.
 
 ## REST API
 

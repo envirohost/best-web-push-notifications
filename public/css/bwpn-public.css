@@ -68,11 +68,11 @@
 
 .bwpn-dialog-container .bwpn-dialog-form #bwpn-dialog-cancel {
   background-color: #ffffff;
-  color: #f77924;
+  color: var(--bwpn-accent, #1565c0);
 }
 
 .bwpn-dialog-container .bwpn-dialog-form #bwpn-dialog-subscribe {
-  background-color: #f77924;
+  background-color: var(--bwpn-accent, #1565c0);
   color: #ffffff;
 }
 
@@ -120,7 +120,7 @@ margin-bottom: 20px;
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background-color: #f77924;
+  background-color: var(--bwpn-accent, #1565c0);
   transition: padding .1s ease-in-out;
   cursor: pointer;
   fill: #fff;
@@ -164,4 +164,48 @@ margin-bottom: 20px;
   cursor: pointer;
   color: inherit;
   padding: 0 4px;
+}
+
+/* Vertical prompt buttons (Settings > Prompt button layout) */
+.bwpn-dialog-container.bwpn-buttons-vertical .bwpn-dialog-buttons {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+}
+
+.bwpn-dialog-container.bwpn-buttons-vertical .bwpn-dialog-buttons button {
+  width: 100%;
+  margin: 0;
+}
+
+/* [bwpn_subscribe] shortcode */
+.bwpn-subscribe {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bwpn-subscribe-button {
+  cursor: pointer;
+  border: 0;
+  border-radius: 4px;
+  padding: 10px 16px;
+  font: inherit;
+  color: #fff;
+  background-color: var(--bwpn-accent, #1565c0);
+}
+
+.bwpn-subscribe-button[disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.bwpn-subscribe-status {
+  font-size: 0.9em;
+}
+
+/* Blocked notifications message in the bell panel */
+#bwpn-settings-denied {
+  margin-top: 6px;
+  font-size: 0.9em;
 }

@@ -13,7 +13,7 @@
  * Plugin Name:       Best Web Push Notifications
  * Plugin URI:        https://github.com/envirohost/best-web-push-notifications
  * Description:       Self-hosted web push notifications. VAPID keys and subscribers stay on your own server - no SaaS. Forked from Perfecty Push Notifications by Rowinson Gallego (Perfecty).
- * Version:           2.0.0
+ * Version:           2.1.0
  * Requires at least: 6.6
  * Requires PHP:      8.2
  * Author:            Best Web Push Notifications contributors
@@ -29,8 +29,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'BWPN_VERSION', '2.0.0' );
-define( 'BWPN_DB_VERSION', 1 );
+define( 'BWPN_VERSION', '2.1.0' );
+define( 'BWPN_DB_VERSION', 2 );
 define( 'BWPN_FILE', __FILE__ );
 define( 'BWPN_PATH', plugin_dir_path( __FILE__ ) );
 define( 'BWPN_URL', plugin_dir_url( __FILE__ ) );

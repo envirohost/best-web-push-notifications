@@ -114,7 +114,7 @@ describe('service worker', () => {
 
   test('maps the plugin (and Perfecty) payload format', () => {
     const n = notificationFrom({ title: 'T', body: 'B', icon: 'i', image: 'img', require_interaction: true, extra: { url_to_open: 'https://s/p' } })
-    expect(n).toEqual({ title: 'T', options: { body: 'B', icon: 'i', image: 'img', requireInteraction: true, data: { url: 'https://s/p' } } })
+    expect(n).toEqual({ title: 'T', options: { body: 'B', icon: 'i', image: 'img', requireInteraction: true, data: { url: 'https://s/p', job: 0, actions: {} } } })
     expect(notificationFrom({ title: 'T' }).options.data.url).toBe('/')
   })
 

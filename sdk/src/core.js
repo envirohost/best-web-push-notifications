@@ -139,13 +139,14 @@ export function sameKey (subscription, vapidKey) {
   return bufferToBase64Url(key) === vapidKey.replace(/=+$/, '')
 }
 
-export function subscriptionBody (subscription, encoding, oldEndpoint) {
+export function subscriptionBody (subscription, encoding, oldEndpoint, lang) {
   const json = subscription.toJSON()
   const body = {
     endpoint: json.endpoint,
     keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
     content_encoding: encoding
   }
+  if (lang) body.lang = String(lang).slice(0, 20)
   if (oldEndpoint && oldEndpoint !== json.endpoint) body.old_endpoint = oldEndpoint
   return body
 }
@@ -261,7 +262,8 @@ export function createController (win, options, deps = {}) {
       }
     }
     const previous = store.syncedEndpoint()
-    const result = await api.subscribe(subscriptionBody(sub, encoding, previous))
+    const lang = win.document && win.document.documentElement ? win.document.documentElement.lang : ''
+    const result = await api.subscribe(subscriptionBody(sub, encoding, previous, lang))
     store.setSynced(sub.endpoint)
     store.setOptedOut(false)
     return result
@@ -294,5 +296,7 @@ export function createController (win, options, deps = {}) {
     return true
   }
 
-  return { store, api, register, subscribe, unsubscribe, sync, requestAndSubscribe, getSubscription, encoding }
+  const isSubscribed = () => permission(win) === 'granted' && !store.optedOut() && !!store.syncedEndpoint()
+
+  return { store, api, register, subscribe, unsubscribe, sync, requestAndSubscribe, getSubscription, isSubscribed, encoding }
 }

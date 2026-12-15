@@ -35,9 +35,10 @@ class BWPN_Lib_Payload {
 	 * @param string $title       Title (defaults to the site name).
 	 * @param string $image       Large image URL.
 	 * @param string $url_to_open URL opened on click (defaults to home).
+	 * @param array  $options     icon (URL, overrides the default icon), actions (up to 2 of array{title: string, url: string}).
 	 * @return array<string, mixed>
 	 */
-	public static function build( $body, $title = '', $image = '', $url_to_open = '' ) {
+	public static function build( $body, $title = '', $image = '', $url_to_open = '', array $options = array() ) {
 		$title = self::clean_text( (string) $title );
 		if ( '' === $title ) {
 			$title = self::clean_text( (string) get_bloginfo( 'name' ) );
@@ -54,10 +55,28 @@ class BWPN_Lib_Payload {
 			}
 		}
 
-		$icon_id  = BWPN_Settings::int( 'default_icon' );
-		$icon_url = $icon_id ? wp_get_attachment_image_url( $icon_id, array( 192, 192 ) ) : '';
-		if ( ! $icon_url ) {
+		$icon_url = ! empty( $options['icon'] ) ? esc_url_raw( (string) $options['icon'] ) : '';
+		if ( '' === $icon_url ) {
+			$icon_id  = BWPN_Settings::int( 'default_icon' );
+			$icon_url = $icon_id ? (string) wp_get_attachment_image_url( $icon_id, array( 192, 192 ) ) : '';
+		}
+		if ( '' === $icon_url ) {
 			$icon_url = (string) get_site_icon_url( 192 );
+		}
+		$badge_id  = BWPN_Settings::int( 'default_badge' );
+		$badge_url = $badge_id ? (string) wp_get_attachment_image_url( $badge_id, array( 96, 96 ) ) : '';
+
+		$actions = array();
+		foreach ( array_slice( (array) ( $options['actions'] ?? array() ), 0, 2 ) as $i => $action ) {
+			$label = self::truncate( self::clean_text( (string) ( $action['title'] ?? '' ) ), 40 );
+			$link  = esc_url_raw( trim( (string) ( $action['url'] ?? '' ) ) );
+			if ( '' !== $label && '' !== $link ) {
+				$actions[] = array(
+					'action' => 'a' . $i,
+					'title'  => $label,
+					'url'    => $link,
+				);
+			}
 		}
 
 		$payload = array(
@@ -66,10 +85,14 @@ class BWPN_Lib_Payload {
 			'icon'                => $icon_url ? esc_url_raw( $icon_url ) : '',
 			'image'               => $image ? esc_url_raw( (string) $image ) : '',
 			'require_interaction' => BWPN_Settings::bool( 'require_interaction' ),
+			'badge'               => $badge_url ? esc_url_raw( $badge_url ) : '',
 			'extra'               => array(
 				'url_to_open' => $url_to_open,
 			),
 		);
+		if ( ! empty( $actions ) ) {
+			$payload['actions'] = $actions;
+		}
 
 		/**
 		 * Filters the notification payload before it is encoded.

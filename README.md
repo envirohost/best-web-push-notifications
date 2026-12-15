@@ -25,6 +25,10 @@ WordPress.org listing is planned.
 - Chrome, Edge, Firefox, Safari on macOS, and iPhone/iPad home-screen apps
   (web app manifest included).
 - One-click import from Perfecty Push, keeping existing subscribers.
+- Audiences (role, logged-in, language with Polylang/WPML), click statistics,
+  action buttons, badge, custom icons.
+- Subscribe shortcode, link trigger, JavaScript API, REST API for automations.
+- WooCommerce order notifications, multisite, AMP-safe.
 - Backup and restore (JSON with keys, CSV).
 - Health checks on the dashboard.
 
@@ -44,6 +48,7 @@ WordPress.org listing is planned.
 | [docs/developer.md](docs/developer.md) | PHP API, hooks, REST API, WP-CLI |
 | [docs/architecture.md](docs/architecture.md) | How it works inside |
 | [docs/upstream-triage.md](docs/upstream-triage.md) | The upstream bugs and their fixes |
+| [docs/upstream-issues.md](docs/upstream-issues.md) | Every open upstream issue and its status here |
 | [docs/development.md](docs/development.md) | Building and testing |
 | [docs/release.md](docs/release.md) | Releasing and WordPress.org |
 | [docs/status.md](docs/status.md) | What is done and what is left |

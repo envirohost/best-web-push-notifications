@@ -3,6 +3,53 @@
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.1.0] - 2026-12-15
+
+Addresses every open issue in the upstream Perfecty Push tracker
+(see docs/upstream-issues.md).
+
+### Added
+
+- Audiences: everyone, logged-in users, a user role or a language; the
+  subscriber's page language is stored. With Polylang or WPML, post
+  notifications go to subscribers in the post's language
+  (`bwpn_post_audience` filter).
+- Click statistics per notification (count and click-through rate).
+- Up to two action buttons, a badge (Android status bar) and a custom icon
+  per notification; media library pickers.
+- REST API: `POST /bwpn/v1/notifications` (Application Passwords),
+  `GET /bwpn/v1/notifications/<id>`, `POST /bwpn/v1/clicks`,
+  `GET /bwpn/v1/config` (headless front ends).
+- `[bwpn_subscribe]` shortcode, `?bwpn_prompt=1` link trigger, and a
+  `window.BWPN` API with a `bwpn:ready` event.
+- Settings: show the bell, browser's own prompt (PWA/TWA), accent colour,
+  prompt button layout, load only on chosen pages, blocked-notifications
+  message, featured image in post notifications, click tracking,
+  WooCommerce order notifications.
+- "Send again" on past notifications (reuse as a template).
+- Subscriber search and language column.
+- WooCommerce order status notifications (optional).
+- Multisite network activation, including sites created later.
+- OpenSSL health check with the Windows `OPENSSL_CONF` fix.
+
+### Changed
+
+- Database schema version 2 (subscriber language, job audience and clicks);
+  upgraded automatically.
+- Default accent colour is blue instead of orange.
+- No scripts or manifest link on AMP pages.
+
+### Fixed
+
+- `&#039;` and other entities in site titles.
+- Posts created by code, importers or the REST API now follow the
+  "notify by default" setting (covered by a test).
+
+### Security
+
+- web-token/jwt-library 4.2.7 -> 4.3.1 and spomky-labs/pki-framework
+  1.6.3 -> 1.6.4 (advisories in RSA code paths this plugin does not use).
+
 ## [2.0.0] - 2026-12-15
 
 First release of the fork of Perfecty Push Notifications 1.6.5.

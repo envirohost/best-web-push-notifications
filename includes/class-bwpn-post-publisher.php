@@ -151,7 +151,7 @@ class BWPN_Post_Publisher {
 	public static function schedule_for_post( WP_Post $post ) {
 		$title = trim( (string) get_post_meta( $post->ID, self::META_TITLE, true ) );
 		$body  = html_entity_decode( get_the_title( $post ), ENT_QUOTES, 'UTF-8' );
-		$image = (string) get_the_post_thumbnail_url( $post, 'large' );
+		$image = BWPN_Settings::bool( 'post_image' ) ? (string) get_the_post_thumbnail_url( $post, 'large' ) : '';
 
 		$payload = BWPN_Lib_Payload::build( $body, $title, $image, (string) get_permalink( $post ) );
 
@@ -167,10 +167,36 @@ class BWPN_Post_Publisher {
 			$payload,
 			null,
 			array(
-				'source'  => 'post',
-				'post_id' => $post->ID,
+				'source'   => 'post',
+				'post_id'  => $post->ID,
+				'audience' => self::audience_for_post( $post ),
 			)
 		);
+	}
+
+	/**
+	 * Audience for a post: subscribers in the post's language when Polylang
+	 * or WPML is active, otherwise everyone.
+	 *
+	 * @param WP_Post $post Post.
+	 * @return string
+	 */
+	public static function audience_for_post( WP_Post $post ) {
+		$lang = '';
+		if ( function_exists( 'pll_get_post_language' ) ) {
+			$lang = (string) pll_get_post_language( $post->ID, 'slug' );
+		} elseif ( has_filter( 'wpml_post_language_details' ) ) {
+			$details = apply_filters( 'wpml_post_language_details', null, $post->ID ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML's public API.
+			$lang    = is_array( $details ) ? (string) ( $details['language_code'] ?? '' ) : '';
+		}
+		$audience = '' !== $lang ? 'lang:' . $lang : '';
+		/**
+		 * Filters who receives the notification for a published post.
+		 *
+		 * @param string  $audience '' (everyone), 'users', 'role:<role>' or 'lang:<code>'.
+		 * @param WP_Post $post     Post.
+		 */
+		return BWPN_Lib_Db::clean_audience( (string) apply_filters( 'bwpn_post_audience', $audience, $post ) );
 	}
 
 	// Block editor.

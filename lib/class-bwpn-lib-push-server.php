@@ -67,7 +67,7 @@ class BWPN_Lib_Push_Server {
 	 *
 	 * @param array<string, mixed> $payload   Payload from BWPN_Lib_Payload::build().
 	 * @param int|null             $timestamp When to send (UTC), null for now.
-	 * @param array<string, mixed> $args      source, post_id.
+	 * @param array<string, mixed> $args      source, post_id, audience ('' everyone, 'users', 'role:editor', 'lang:fr').
 	 * @return int|WP_Error Job id.
 	 */
 	public static function schedule_broadcast( array $payload, $timestamp = null, array $args = array() ) {
@@ -78,11 +78,13 @@ class BWPN_Lib_Push_Server {
 		if ( ! BWPN_Settings::has_keys() ) {
 			return new WP_Error( 'bwpn_no_keys', __( 'VAPID keys are missing. Generate them in Settings before sending.', 'best-web-push-notifications' ) );
 		}
-		$when = null === $timestamp ? time() : max( time(), (int) $timestamp );
-		$id   = BWPN_Lib_Db::create_notification(
+		$when     = null === $timestamp ? time() : max( time(), (int) $timestamp );
+		$audience = BWPN_Lib_Db::clean_audience( (string) ( $args['audience'] ?? '' ) );
+		$id       = BWPN_Lib_Db::create_notification(
 			$json,
 			array(
-				'total'        => BWPN_Lib_Db::count_subscribers(),
+				'audience'     => $audience,
+				'total'        => BWPN_Lib_Db::count_audience( $audience ),
 				'batch_size'   => max( 1, BWPN_Settings::int( 'batch_size' ) ),
 				'scheduled_at' => $when,
 				'source'       => (string) ( $args['source'] ?? 'manual' ),
@@ -91,6 +93,14 @@ class BWPN_Lib_Push_Server {
 		);
 		if ( false === $id ) {
 			return new WP_Error( 'bwpn_job_not_created', __( 'The notification could not be saved.', 'best-web-push-notifications' ) );
+		}
+		if ( BWPN_Settings::bool( 'track_clicks' ) ) {
+			// The service worker reports clicks with this id (click statistics).
+			$payload['extra']['job'] = $id;
+			$with_id                 = BWPN_Lib_Payload::encode( $payload );
+			if ( is_string( $with_id ) ) {
+				BWPN_Lib_Db::update_notification( $id, array( 'payload' => $with_id ) );
+			}
 		}
 		BWPN_Cron::schedule_job( $id, $when );
 		BWPN_Lib_Log::info( "Job $id scheduled for " . BWPN_Lib_Db::now( $when ) . ' UTC' );
@@ -193,7 +203,7 @@ class BWPN_Lib_Push_Server {
 				$id,
 				array(
 					'status' => BWPN_Lib_Db::STATUS_RUNNING,
-					'total'  => BWPN_Lib_Db::count_subscribers(),
+					'total'  => BWPN_Lib_Db::count_audience( (string) $job->audience ),
 				)
 			);
 		}
@@ -205,7 +215,7 @@ class BWPN_Lib_Push_Server {
 			$sender     = self::sender();
 
 			while ( true ) {
-				$subscribers = BWPN_Lib_Db::get_subscribers_after( $cursor, $batch_size );
+				$subscribers = BWPN_Lib_Db::get_subscribers_after( $cursor, $batch_size, (string) $job->audience );
 				if ( empty( $subscribers ) ) {
 					return self::finish( $id );
 				}

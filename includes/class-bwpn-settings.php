@@ -37,6 +37,12 @@ class BWPN_Settings {
 			'prompt_delay'              => 5,
 			'prompt_scroll'             => 0,
 			'hide_bell_after_subscribe' => 0,
+			'bell_enabled'              => 1,
+			'prompt_native'             => 0,
+			'accent_color'              => '',
+			'buttons_layout'            => 'horizontal',
+			'load_on'                   => '',
+			'settings_denied'           => '',
 			'dialog_title'              => '',
 			'dialog_submit'             => '',
 			'dialog_cancel'             => '',
@@ -55,6 +61,10 @@ class BWPN_Settings {
 			// Notifications.
 			'require_interaction'       => 0,
 			'default_icon'              => 0,
+			'default_badge'             => 0,
+			'post_image'                => 1,
+			'track_clicks'              => 1,
+			'woocommerce_orders'        => 0,
 			'utm'                       => '',
 			'ttl'                       => 2419200,
 			'send_on_publish_default'   => 0,
@@ -172,6 +182,8 @@ class BWPN_Settings {
 				return __( 'I want to receive notifications', 'best-web-push-notifications' );
 			case 'settings_update_error':
 				return __( 'Could not change the preference, please try again', 'best-web-push-notifications' );
+			case 'settings_denied':
+				return __( 'Notifications are blocked for this site. Allow them in your browser\'s site settings, then reload the page.', 'best-web-push-notifications' );
 			case 'welcome_message':
 				return __( 'Thanks, you are now subscribed!', 'best-web-push-notifications' );
 			case 'ios_hint_text':

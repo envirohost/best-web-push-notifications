@@ -52,6 +52,7 @@ final class BWPN_Plugin {
 			'includes/class-bwpn-post-publisher.php',
 			'includes/class-bwpn-migrator.php',
 			'includes/class-bwpn-transfer.php',
+			'includes/class-bwpn-woocommerce.php',
 			'lib/class-bwpn-lib-log.php',
 			'lib/log/class-bwpn-lib-log-writer.php',
 			'lib/log/class-bwpn-lib-log-db.php',
@@ -91,6 +92,8 @@ final class BWPN_Plugin {
 		BWPN_Service_Worker::register_hooks();
 		BWPN_Post_Publisher::register_hooks();
 		BWPN_Migrator::register_hooks();
+		BWPN_WooCommerce::register_hooks();
+		add_action( 'wp_initialize_site', array( 'BWPN_Activator', 'initialize_site' ), 200 );
 
 		$public = new BWPN_Public();
 		$public->register_hooks();

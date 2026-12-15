@@ -17,14 +17,35 @@ export function parsePayload (event) {
 
 export function notificationFrom (data) {
   const extra = data.extra || {}
+  const actions = Array.isArray(data.actions) ? data.actions.slice(0, 2) : []
   const options = {
     body: data.body || '',
-    data: { url: extra.url_to_open || '/' },
+    data: { url: extra.url_to_open || '/', job: extra.job || 0, actions: {} },
     requireInteraction: !!data.require_interaction
   }
   if (data.icon) options.icon = data.icon
   if (data.image) options.image = data.image
+  if (data.badge) options.badge = data.badge
+  if (actions.length) {
+    options.actions = actions.map((a) => ({ action: a.action, title: a.title }))
+    for (const a of actions) options.data.actions[a.action] = a.url
+  }
   return { title: data.title || '', options }
+}
+
+/** Counts a click for the job (statistics); never blocks or fails the click. */
+export async function reportClick (sw, job, fetchFn) {
+  if (!job || !sw.BWPN_API || !fetchFn) return false
+  try {
+    await fetchFn(sw.BWPN_API.replace(/\/+$/, '') + '/clicks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ job })
+    })
+    return true
+  } catch {
+    return false
+  }
 }
 
 export async function openOrFocus (clients, url) {
@@ -74,8 +95,12 @@ export function install (sw) {
 
   sw.addEventListener('notificationclick', (event) => {
     event.notification.close()
-    const url = (event.notification.data && event.notification.data.url) || '/'
-    event.waitUntil(openOrFocus(sw.clients, url))
+    const data = event.notification.data || {}
+    const url = (event.action && data.actions && data.actions[event.action]) || data.url || '/'
+    event.waitUntil(Promise.all([
+      openOrFocus(sw.clients, url),
+      reportClick(sw, data.job, sw.fetch ? sw.fetch.bind(sw) : null)
+    ]))
   })
 
   sw.addEventListener('pushsubscriptionchange', (event) => {

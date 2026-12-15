@@ -65,6 +65,20 @@ class BWPN_Lib_Utils {
 			'detail' => empty( $missing ) ? sprintf( 'PHP %s', PHP_VERSION ) : sprintf( __( 'Missing: %s', 'best-web-push-notifications' ), implode( ', ', $missing ) ),
 		);
 
+		$ec_ok                = function_exists( 'openssl_pkey_new' ) && false !== @openssl_pkey_new( // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- probing only.
+			array(
+				'curve_name'       => 'prime256v1',
+				'private_key_type' => OPENSSL_KEYTYPE_EC,
+			)
+		);
+		$checks['openssl_ec'] = array(
+			'ok'     => $ec_ok,
+			'label'  => __( 'Encryption (OpenSSL)', 'best-web-push-notifications' ),
+			'detail' => $ec_ok
+				? __( 'OpenSSL can create the keys used to encrypt notifications.', 'best-web-push-notifications' )
+				: __( 'OpenSSL cannot create elliptic-curve keys. On Windows/IIS set the OPENSSL_CONF environment variable to your openssl.cnf and restart the web server.', 'best-web-push-notifications' ),
+		);
+
 		$cron           = BWPN_Cron::health();
 		$checks['cron'] = array(
 			'ok'     => $cron['ok'],

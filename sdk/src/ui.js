@@ -15,7 +15,8 @@ function el (doc, tag, attrs = {}, text) {
 }
 
 export function createDialog (doc, options, { onAccept, onDismiss }) {
-  const container = el(doc, 'div', { class: 'bwpn-dialog-container', id: 'bwpn-dialog-container', role: 'dialog', 'aria-live': 'polite', 'aria-labelledby': 'bwpn-dialog-title' })
+  const layout = options.buttonsLayout === 'vertical' ? ' bwpn-buttons-vertical' : ''
+  const container = el(doc, 'div', { class: 'bwpn-dialog-container' + layout, id: 'bwpn-dialog-container', role: 'dialog', 'aria-live': 'polite', 'aria-labelledby': 'bwpn-dialog-title' })
   const box = el(doc, 'div', { class: 'bwpn-dialog-box' })
   if (options.promptIconUrl) {
     const icon = el(doc, 'img', { class: 'bwpn-dialog-icon', alt: '' })
@@ -52,7 +53,8 @@ export function createBell (doc, options, { onToggle, onOpenWhenNotGranted, isSu
   const checkbox = el(doc, 'input', { type: 'checkbox', id: 'bwpn-settings-subscribed' })
   const label = el(doc, 'label', { for: 'bwpn-settings-subscribed' }, options.settingsOptIn)
   const message = el(doc, 'div', { id: 'bwpn-settings-notification', role: 'status' })
-  form.append(checkbox, label, message)
+  const denied = el(doc, 'div', { id: 'bwpn-settings-denied' }, options.settingsDenied || '')
+  form.append(checkbox, label, message, denied)
 
   const button = el(doc, 'button', { type: 'button', id: 'bwpn-settings-open', title: options.settingsTitle, 'aria-label': options.settingsTitle, 'aria-expanded': 'false' })
   const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg')
@@ -70,6 +72,7 @@ export function createBell (doc, options, { onToggle, onOpenWhenNotGranted, isSu
   const refresh = () => {
     checkbox.checked = isSubscribed()
     checkbox.disabled = isDenied()
+    denied.style.display = isDenied() && options.settingsDenied ? 'block' : 'none'
     container.style.display = (options.hideBellAfterSubscribe && isSubscribed()) ? 'none' : 'block'
   }
   const setOpen = (open) => {
@@ -107,4 +110,35 @@ export function createIosHint (doc, text, onDismiss) {
   bar.appendChild(close)
   doc.body.appendChild(bar)
   return bar
+}
+
+/**
+ * Binds every [bwpn_subscribe] button on the page.
+ * Each button toggles the subscription and shows the state next to it.
+ */
+export function bindSubscribeButtons (doc, { isSubscribed, isDenied, deniedText, onSubscribe, onUnsubscribe }) {
+  const buttons = Array.from(doc.querySelectorAll('.bwpn-subscribe-button'))
+  const refresh = () => {
+    for (const button of buttons) {
+      const status = button.parentNode.querySelector('.bwpn-subscribe-status')
+      const on = isSubscribed()
+      button.textContent = on ? button.dataset.unsubscribeLabel : button.dataset.label
+      button.disabled = isDenied()
+      if (status) status.textContent = isDenied() ? (deniedText || '') : (on ? button.dataset.subscribedText : '')
+    }
+  }
+  for (const button of buttons) {
+    button.addEventListener('click', async () => {
+      button.disabled = true
+      try {
+        if (isSubscribed()) await onUnsubscribe()
+        else await onSubscribe()
+      } catch {
+        /* state is shown by refresh() */
+      }
+      refresh()
+    })
+  }
+  refresh()
+  return { refresh, count: buttons.length }
 }

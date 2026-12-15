@@ -204,7 +204,7 @@ class BWPN_Service_Worker {
 	 * Prints the manifest link unless the theme or another plugin has one.
 	 */
 	public static function print_manifest_link() {
-		if ( ! BWPN_Settings::bool( 'manifest_enabled' ) || ! BWPN_Settings::bool( 'widget_enabled' ) ) {
+		if ( ! BWPN_Settings::bool( 'manifest_enabled' ) || ! BWPN_Settings::bool( 'widget_enabled' ) || BWPN_Public::is_amp() ) {
 			return;
 		}
 		/**
