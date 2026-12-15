@@ -1,6 +1,6 @@
 # Project status
 
-Last updated 2026-12-15.
+Last updated 2026-12-16.
 
 ## Summary
 
@@ -51,6 +51,7 @@ Environment: WordPress 7.1 and 7.2, PHP 8.3, MariaDB, Chromium (Playwright).
 | Browser: config printed without nonce, worker registered at scope, real push subscription created and stored (`aes128gcm`) | Pass |
 | Real delivery: `wp bwpn send --now` -> Google push service -> notification shown in Chromium | Pass |
 | Migration from a real Perfecty Push 1.6.5 install (WordPress.org copy): browser subscribed via Perfecty, plugin activated, subscriber and scope imported, our worker took over Perfecty's scope, browser kept its original subscription with no duplicate | Pass |
+| Block editor panel and classic meta box clicked through on WordPress 7.2: tick and custom title saved, publish queues one job with title and URL, flag cleared, published state shown | Pass |
 | Earlier manual checks (session 2): rate limit, 410 removal, 403 keeps subscribers, stale locks, Perfecty import of 1,203 rows, admin pages | Pass |
 
 Bugs found and fixed by these tests: the service worker scope was
@@ -71,7 +72,6 @@ could reset other settings.
   the browser shows nothing), so this needs a real site. Run
   `tests/e2e/migrate-perfecty.mjs` against a staging copy, or send yourself a
   test after migrating.
-- Classic editor meta box and block editor panel clicked through in a browser
 
 Checklist: subscribe from each browser, run Tools > Send me a test, click
 the notification (opens the post), unsubscribe with the bell, and confirm
@@ -85,8 +85,9 @@ the subscriber disappears from Subscribers.
 
 ## Known limitations and decisions
 
-- Dev-only npm advisories (jest/eslint transitive: brace-expansion,
-  minimatch, glob) have no upstream fix yet; they do not ship.
+- SDK dev dependencies: `npm audit` is clean; patched `brace-expansion`,
+  `glob` and `minimatch` are pinned with `overrides` in `sdk/package.json`
+  until jest/eslint pick them up. None of these ship.
 - Notification history and logs are not imported from Perfecty (by design).
 - Segmentation/targeting is out of scope for 2.0.0.
 - `Contributors: envirohost` in readme.txt assumes that WordPress.org
