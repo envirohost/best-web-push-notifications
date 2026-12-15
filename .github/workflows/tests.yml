@@ -33,6 +33,9 @@ jobs:
           extensions: mysqli, openssl, mbstring
           coverage: none
       - run: composer install --no-interaction --no-progress
+      - name: Match the WordPress test library to the WordPress version
+        if: matrix.wp != 'latest'
+        run: composer update wp-phpunit/wp-phpunit --with "wp-phpunit/wp-phpunit:${{ matrix.wp }}.*" --no-interaction --no-progress --no-scripts
       - name: Download WordPress
         run: |
           mkdir -p /tmp/wordpress
