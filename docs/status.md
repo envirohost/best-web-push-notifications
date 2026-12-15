@@ -1,14 +1,17 @@
 # Project status
 
-Last updated 2026-12-14.
+Last updated 2026-12-15.
 
 ## Summary
 
-Version 2.0.0 is feature-complete and release-ready. The release zip installs
-on a fresh WordPress 7.2 site and delivers a real notification end to end
-(WordPress -> browser push service -> service worker -> notification shown).
-What remains needs the maintainer: pushing to GitHub, tagging, manual checks
-on Safari/iPhone/Firefox/Edge, listing images, and the WordPress.org
+**Version 2.0.0 is released:**
+https://github.com/envirohost/best-web-push-notifications/releases/tag/v2.0.0
+(zip attached, built by the Release workflow). All CI checks pass (PHP
+8.2/8.3/8.4 x WordPress 6.6/latest, PHPCS, PHPStan, composer audit, SDK).
+The published zip was downloaded, installed on a fresh WordPress 7.2 site and
+passed the full browser test, including real delivery.
+
+What remains needs the maintainer: real-device checks and the WordPress.org
 submission.
 
 ## Done
@@ -76,10 +79,8 @@ the subscriber disappears from Subscribers.
 
 ## Remaining work
 
-1. Push to GitHub and make `main` the default branch (maintainer).
-2. Tag `v2.0.0` to create the GitHub Release with the zip (maintainer).
-3. Manual browser checklist above.
-4. WordPress.org: account with 2FA, submit the `--wporg` zip, then add the
+1. Manual checks on real devices (list above).
+2. WordPress.org: account with 2FA, submit the `--wporg` zip, then add the
    SVN secrets for automatic deploys (see docs/release.md).
 
 ## Known limitations and decisions
