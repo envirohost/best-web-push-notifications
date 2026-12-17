@@ -89,6 +89,6 @@ the subscriber disappears from Subscribers.
   `glob` and `minimatch` are pinned with `overrides` in `sdk/package.json`
   until jest/eslint pick them up. None of these ship.
 - Notification history and logs are not imported from Perfecty (by design).
-- Segmentation/targeting is out of scope for 2.0.0.
+- Audience targeting (role, logged-in, language) arrived in 2.1.0; visitor-chosen topics are not built in.
 - `Contributors: envirohost` in readme.txt assumes that WordPress.org
   username; change it if different.
